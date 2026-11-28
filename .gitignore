@@ -1,0 +1,11 @@
+venv/
+__pycache__/
+*.pyc
+.env
+data/raw/*
+data/staging/*
+data/analytics/*
+!data/raw/.gitkeep
+!data/staging/.gitkeep
+!data/analytics/.gitkeep
+.DS_Store
