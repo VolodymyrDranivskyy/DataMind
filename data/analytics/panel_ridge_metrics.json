@@ -1,0 +1,53 @@
+{
+  "model": "Ridge(alpha=1.0) on year + state_code one-hot + lag_nominal + lag_employment",
+  "target": "nominal_median (a_median)",
+  "folds": [
+    {
+      "test_year": 2024,
+      "n_train": 143,
+      "n_test": 50,
+      "ridge": {
+        "MAE": 9027.630899230964,
+        "RMSE": 11046.651185004954,
+        "MAPE_pct": 8.758736201006764,
+        "WAPE_pct": 8.559186615750917
+      },
+      "naive": {
+        "MAE": 7663.2,
+        "RMSE": 10541.522660412964,
+        "MAPE_pct": 7.204794793090653,
+        "WAPE_pct": 7.265556113886966
+      }
+    },
+    {
+      "test_year": 2025,
+      "n_train": 193,
+      "n_test": 49,
+      "ridge": {
+        "MAE": 6849.4381178957765,
+        "RMSE": 8878.921656551123,
+        "MAPE_pct": 6.703341860082849,
+        "WAPE_pct": 6.384563702055118
+      },
+      "naive": {
+        "MAE": 7228.775510204082,
+        "RMSE": 9005.965030048084,
+        "MAPE_pct": 6.86437251210649,
+        "WAPE_pct": 6.738155296588406
+      }
+    }
+  ],
+  "overall_ridge": {
+    "MAE": 7949.535482206478,
+    "RMSE": 10032.448546276077,
+    "MAPE_pct": 7.741419810044421,
+    "WAPE_pct": 7.473617057788156
+  },
+  "overall_naive": {
+    "MAE": 7448.181818181818,
+    "RMSE": 9811.582466913811,
+    "MAPE_pct": 7.036302957047987,
+    "WAPE_pct": 7.002278159581328
+  },
+  "forecast_file": "data\\analytics\\panel_forecast_2026.csv"
+}

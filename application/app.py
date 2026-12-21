@@ -17,6 +17,22 @@ def get_conn() -> sqlite3.Connection:
     return conn
 
 
+def ensure_db() -> None:
+    """Build SQLite DB from committed staging CSVs if it doesn't exist (cloud bootstrap)."""
+    if DB_PATH.exists():
+        return
+    try:
+        import sys
+        root = Path(__file__).resolve().parents[1]
+        if str(root) not in sys.path:
+            sys.path.insert(0, str(root))
+        from ingestion.load_to_db import main as load_main
+        load_main()
+    except Exception as e:
+        st.error(f"Failed to build SQLite DB from staging files: {e}")
+        st.stop()
+
+
 @st.cache_data(ttl=3600)
 def load_salary_view(include_broader: bool) -> pd.DataFrame:
     conn = get_conn()
@@ -76,6 +92,8 @@ def load_ml_artifacts():
     ridge_df = pd.read_csv(ridge_fc, dtype={"state_code": str}) if ridge_fc.exists() else pd.DataFrame()
     return ets_df, ets_meta, ridge_meta, ridge_df
 
+
+ensure_db()
 
 include_broader = st.sidebar.checkbox(
     "Include 2019–2020 (SOC 15-2098, broader proxy)",

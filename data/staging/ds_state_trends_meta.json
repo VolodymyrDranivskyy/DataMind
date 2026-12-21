@@ -1,0 +1,68 @@
+{
+  "generated_at": "2026-12-21T12:16:14",
+  "occupation_code": "15-2051",
+  "occupation_title": "Data Scientists",
+  "base_year": 2025,
+  "cpi_base": 321.943,
+  "years": [
+    2019,
+    2020,
+    2021,
+    2022,
+    2023,
+    2024,
+    2025
+  ],
+  "total_rows": 338,
+  "raw_files": {
+    "2019": {
+      "file": "state_M2019_dl.xlsx",
+      "sha256": "C86D3844CB291D8E1D10F56CE01DD055FE0062E8323ED5EED9BD8E6A8FBF9F56",
+      "rows_extracted": 39,
+      "source_occ_code": "15-2098",
+      "mapping_method": "broader_proxy"
+    },
+    "2020": {
+      "file": "state_M2020_dl.xlsx",
+      "sha256": "E0383294CA5EB0386AE4F29F7934CF2B9BA017AE06EFF5AB8CD1053FBD9FAA3E",
+      "rows_extracted": 47,
+      "source_occ_code": "15-2098",
+      "mapping_method": "broader_proxy"
+    },
+    "2021": {
+      "file": "state_M2021_dl.xlsx",
+      "sha256": "11FDE9789A6AF027273C1767D0A497548562C6FFDCECCA21CB0F83832A3687BA",
+      "rows_extracted": 50,
+      "source_occ_code": "15-2051",
+      "mapping_method": "exact"
+    },
+    "2022": {
+      "file": "state_M2022_dl.xlsx",
+      "sha256": "E4546129234F3F86941B77884DC3E95E0BFC9D3AF6595D57174181853E7E82BC",
+      "rows_extracted": 50,
+      "source_occ_code": "15-2051",
+      "mapping_method": "exact"
+    },
+    "2023": {
+      "file": "state_M2023_dl.xlsx",
+      "sha256": "C2A0051146950D5AFDE33471B5A304E07B47A207BAF5AE677E85761022A94FA7",
+      "rows_extracted": 51,
+      "source_occ_code": "15-2051",
+      "mapping_method": "exact"
+    },
+    "2024": {
+      "file": "state_M2024_dl.xlsx",
+      "sha256": "904B7D452BE92D354A8EDAE8D81A1883ABA5A95B0F1535C3A426907644804650",
+      "rows_extracted": 51,
+      "source_occ_code": "15-2051",
+      "mapping_method": "exact"
+    },
+    "2025": {
+      "file": "state_M2025_dl.xlsx",
+      "sha256": "E9590EC791FD2941341631F84EE6445D3DF931C1AD5776B80EA07C9F89FBA95D",
+      "rows_extracted": 50,
+      "source_occ_code": "15-2051",
+      "mapping_method": "exact"
+    }
+  }
+}

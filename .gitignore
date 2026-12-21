@@ -8,5 +8,12 @@ data/analytics/*
 !data/raw/.gitkeep
 !data/staging/.gitkeep
 !data/analytics/.gitkeep
+!data/staging/ds_state_trends.csv
+!data/staging/cpi_annual.csv
+!data/staging/ds_state_trends_meta.json
+!data/analytics/forecast_ets.json
+!data/analytics/forecast_ets.csv
+!data/analytics/panel_ridge_metrics.json
+!data/analytics/panel_forecast_2026.csv
 .DS_Store
 *.db
