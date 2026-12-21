@@ -9,4 +9,4 @@ data/analytics/*
 !data/staging/.gitkeep
 !data/analytics/.gitkeep
 .DS_Store
-*.bd
+*.db

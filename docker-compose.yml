@@ -1,0 +1,11 @@
+services:
+  datamind:
+    build: .
+    container_name: datamind_app
+    ports:
+      - "8501:8501"
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data
+      - ./database:/app/database
