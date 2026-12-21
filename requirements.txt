@@ -3,3 +3,5 @@ requests
 streamlit
 python-dotenv
 openpyxl
+statsmodels
+scikit-learn
