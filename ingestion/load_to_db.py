@@ -15,15 +15,6 @@ OCC_TITLE = "Data Scientists"
 SALARY_MEASURES = ["a_median", "a_mean", "a_pct10", "a_pct25", "a_pct75", "a_pct90"]
 
 
-def get_or_create_dim(conn, sql_select, params, sql_insert, insert_params):
-    cur = conn.execute(sql_select, params)
-    row = cur.fetchone()
-    if row:
-        return row[0]
-    cur = conn.execute(sql_insert, insert_params)
-    return cur.lastrowid
-
-
 def upsert_geography(conn, area_code, state_code, area_title, area_type):
     conn.execute(
         """
@@ -64,23 +55,20 @@ def upsert_source(conn, source_name, dataset_code, release_year, file_sha256):
 def main() -> None:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
-    # 1. Створюємо БД і виконуємо схему
     schema_sql = SCHEMA_PATH.read_text(encoding="utf-8")
     conn = sqlite3.connect(DB_PATH)
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(schema_sql)
     conn.commit()
 
-    # 2. Читаємо staging
     df = pd.read_csv(
         STAGING_CSV,
-        dtype={"area": str, "prim_state": str, "occ_code": str},
+        dtype={"area": str, "prim_state": str, "occ_code": str, "source_occ_code": str},
     )
     cpi_df = pd.read_csv(CPI_CSV)
     meta = json.loads(META_JSON.read_text(encoding="utf-8")) if META_JSON.exists() else {}
     raw_files_meta = meta.get("raw_files", {})
 
-    # 3. Заповнюємо dim_date для всіх років (з CPI і з зарплат)
     all_years = sorted(set(df["year"].dropna().astype(int)).union(set(cpi_df["year"].dropna().astype(int))))
     for y in all_years:
         conn.execute(
@@ -88,7 +76,6 @@ def main() -> None:
             (int(y), int(y)),
         )
 
-    # 4. Заповнюємо dim_occupation
     conn.execute(
         """
         INSERT INTO dim_occupation (occ_code, occ_title, soc_version)
@@ -102,7 +89,36 @@ def main() -> None:
         "SELECT occupation_id FROM dim_occupation WHERE occ_code = ?", (OCC_CODE,)
     ).fetchone()[0]
 
-    # 5. Завантажуємо факти по кожному рядку staging
+    # --- occupation_crosswalk (SCD Type 2) ---
+    crosswalks = [
+        (
+            "BLS OEWS SOC", "15-2098", occ_id, "broader_proxy", 0.6,
+            "Includes Data Scientists and Mathematical Science Occupations, All Other",
+            2019, 2020,
+        ),
+        (
+            "BLS OEWS SOC", "15-2051", occ_id, "exact", 1.0,
+            "Dedicated SOC code for Data Scientists",
+            2021, None,
+        ),
+    ]
+    for cw in crosswalks:
+        conn.execute(
+            """
+            INSERT INTO occupation_crosswalk
+                (source_system, source_occupation_code, canonical_occupation_id,
+                 mapping_method, mapping_confidence, comparability_note, valid_from, valid_to)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (source_system, source_occupation_code, valid_from) DO UPDATE SET
+                canonical_occupation_id = excluded.canonical_occupation_id,
+                mapping_method = excluded.mapping_method,
+                mapping_confidence = excluded.mapping_confidence,
+                comparability_note = excluded.comparability_note,
+                valid_to = excluded.valid_to
+            """,
+            cw,
+        )
+
     sal_rows_inserted = 0
     emp_rows_inserted = 0
 
@@ -119,7 +135,6 @@ def main() -> None:
         sha = file_meta.get("sha256")
         source_id = upsert_source(conn, "BLS OEWS", dataset_code, year, sha)
 
-        # --- fact_employment ---
         tot_emp_raw = row.get("tot_emp")
         tot_emp_status = str(row.get("tot_emp_status") or "ok")
         tot_emp_val = None if pd.isna(tot_emp_raw) else int(float(tot_emp_raw))
@@ -142,7 +157,6 @@ def main() -> None:
         )
         emp_rows_inserted += 1
 
-        # --- fact_salary (unpivot) ---
         for measure in SALARY_MEASURES:
             val = row.get(measure)
             if measure == "a_median":
@@ -173,7 +187,6 @@ def main() -> None:
             )
             sal_rows_inserted += 1
 
-    # 6. Завантажуємо fact_cpi
     cpi_source_id = upsert_source(conn, "BLS CPI-U", "CUUR0000SA0", 2026, None)
     for _, crow in cpi_df.iterrows():
         yr = int(crow["year"])
@@ -187,16 +200,15 @@ def main() -> None:
             (yr, float(crow["cpi_value"])),
         )
 
-    # 7. Lineage запис
     conn.execute(
         """
         INSERT INTO data_lineage (source_id, transformation, rows_affected, notes)
         VALUES (?, 'load_to_db.py', ?, ?)
         """,
-        (cpi_source_id, sal_rows_inserted + emp_rows_inserted, "Staging CSV -> Star Schema"),
+        (cpi_source_id, sal_rows_inserted + emp_rows_inserted, "Staging CSV -> Star Schema (with crosswalk)"),
     )
 
-    # 8. Аналітичний VIEW для реальних зарплат (SQL JOIN + CPI)
+    # VIEW з temporal join до crosswalk
     conn.execute("DROP VIEW IF EXISTS v_real_salary_by_state")
     conn.execute(
         f"""
@@ -205,7 +217,10 @@ def main() -> None:
             fs.date_id AS year,
             dg.state_code,
             dg.area_title,
-            do.occ_code,
+            do.occ_code AS canonical_occ_code,
+            oc.source_occupation_code AS source_occ_code,
+            oc.mapping_method,
+            oc.mapping_confidence,
             fs.measure,
             fs.estimate AS nominal_estimate,
             ROUND(fs.estimate * (cpi_base.cpi_value / cpi_cur.cpi_value), 2) AS real_estimate_{BASE_YEAR},
@@ -213,6 +228,10 @@ def main() -> None:
         FROM fact_salary fs
         JOIN dim_geography dg ON fs.geography_id = dg.geography_id
         JOIN dim_occupation do ON fs.occupation_id = do.occupation_id
+        JOIN occupation_crosswalk oc
+            ON oc.canonical_occupation_id = fs.occupation_id
+           AND fs.date_id BETWEEN oc.valid_from AND COALESCE(oc.valid_to, 9999)
+           AND oc.source_system = 'BLS OEWS SOC'
         JOIN fact_cpi cpi_cur
             ON fs.date_id = cpi_cur.date_id
            AND cpi_cur.series_id = 'CUUR0000SA0'
@@ -226,70 +245,36 @@ def main() -> None:
 
     conn.commit()
 
-    # 9. Перевірочні запити
     print("=== Кількість рядків у таблицях ===")
     for tbl in [
         "dim_occupation", "dim_geography", "dim_date", "dim_source",
-        "fact_salary", "fact_employment", "fact_cpi", "data_lineage"
+        "occupation_crosswalk",
+        "fact_salary", "fact_employment", "fact_cpi", "data_lineage",
     ]:
         cnt = conn.execute(f"SELECT COUNT(*) FROM {tbl}").fetchone()[0]
-        print(f"{tbl:16}: {cnt}")
+        print(f"{tbl:22}: {cnt}")
 
-    print("\n=== Приховані / non-ok статуси у fact_salary ===")
-    for row in conn.execute(
-        """
-        SELECT date_id AS year, value_status, COUNT(*) AS cnt
-        FROM fact_salary
-        WHERE value_status != 'ok'
-        GROUP BY date_id, value_status
-        ORDER BY date_id
-        """
+    print("\n=== Crosswalk ===")
+    for r in conn.execute(
+        "SELECT source_occupation_code, mapping_method, mapping_confidence, valid_from, COALESCE(valid_to, 9999) FROM occupation_crosswalk"
     ):
-        print(row)
+        print(r)
 
-    print("\n=== Топ-5 штатів за реальною медіаною 2025 (SQL JOIN + Window Function) ===")
+    print(f"\n=== Топ-5 штатів за реальною медіаною {BASE_YEAR} (SQL JOIN + Window Function) ===")
     query_top = f"""
     WITH ranked AS (
         SELECT
-            year,
-            area_title,
-            state_code,
-            nominal_estimate,
-            real_estimate_{BASE_YEAR},
+            year, area_title, state_code,
+            nominal_estimate, real_estimate_{BASE_YEAR},
             RANK() OVER (ORDER BY real_estimate_{BASE_YEAR} DESC) AS rnk
         FROM v_real_salary_by_state
         WHERE year = {BASE_YEAR} AND measure = 'a_median' AND real_estimate_{BASE_YEAR} IS NOT NULL
     )
     SELECT rnk, area_title, state_code, nominal_estimate, real_estimate_{BASE_YEAR}
-    FROM ranked
-    WHERE rnk <= 5
-    ORDER BY rnk
+    FROM ranked WHERE rnk <= 5 ORDER BY rnk
     """
     for r in conn.execute(query_top):
         print(f"#{r[0]:<2} {r[1]:<22} ({r[2]})  nominal=${r[3]:,.0f}  real=${r[4]:,.0f}")
-
-    print("\n=== Річна зміна реальної медіани (LAG) для Washington та California ===")
-    query_yoy = f"""
-    WITH base AS (
-        SELECT year, area_title, real_estimate_{BASE_YEAR} AS real_med
-        FROM v_real_salary_by_state
-        WHERE measure = 'a_median' AND state_code IN ('WA', 'CA')
-    )
-    SELECT
-        area_title,
-        year,
-        ROUND(real_med, 0) AS real_med,
-        ROUND(
-            100.0 * (real_med - LAG(real_med) OVER (PARTITION BY area_title ORDER BY year))
-            / LAG(real_med) OVER (PARTITION BY area_title ORDER BY year),
-            2
-        ) AS yoy_pct
-    FROM base
-    ORDER BY area_title, year
-    """
-    for r in conn.execute(query_yoy):
-        yoy = f"{r[3]:+.2f}%" if r[3] is not None else "   n/a"
-        print(f"{r[0]:<12} {r[1]}  ${r[2]:,.0f}  {yoy}")
 
     conn.close()
     print(f"\nБД збережено: {DB_PATH}")

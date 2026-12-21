@@ -10,8 +10,36 @@ STAGING_CSV = Path("data/staging/ds_state_trends.csv")
 META_JSON = Path("data/staging/ds_state_trends_meta.json")
 CPI_CSV = Path("data/staging/cpi_annual.csv")
 
-OCC_CODE_TARGET = "15-2051"  # Data Scientists
+OCC_CODE_TARGET = "15-2051"
+OCC_TITLE_TARGET = "Data Scientists"
 BASE_YEAR_TARGET = 2025
+
+# Crosswalk (SCD Type 2): year -> (source SOC, mapping_method, confidence)
+OCC_SOURCE_MAP = {
+    2019: ("15-2098", "broader_proxy", 0.6),
+    2020: ("15-2098", "broader_proxy", 0.6),
+    2021: ("15-2051", "exact", 1.0),
+    2022: ("15-2051", "exact", 1.0),
+    2023: ("15-2051", "exact", 1.0),
+    2024: ("15-2051", "exact", 1.0),
+    2025: ("15-2051", "exact", 1.0),
+}
+
+STATE_NAME_TO_ABBR = {
+    "Alabama": "AL", "Alaska": "AK", "Arizona": "AZ", "Arkansas": "AR",
+    "California": "CA", "Colorado": "CO", "Connecticut": "CT", "Delaware": "DE",
+    "District of Columbia": "DC", "Florida": "FL", "Georgia": "GA", "Hawaii": "HI",
+    "Idaho": "ID", "Illinois": "IL", "Indiana": "IN", "Iowa": "IA",
+    "Kansas": "KS", "Kentucky": "KY", "Louisiana": "LA", "Maine": "ME",
+    "Maryland": "MD", "Massachusetts": "MA", "Michigan": "MI", "Minnesota": "MN",
+    "Mississippi": "MS", "Missouri": "MO", "Montana": "MT", "Nebraska": "NE",
+    "Nevada": "NV", "New Hampshire": "NH", "New Jersey": "NJ", "New Mexico": "NM",
+    "New York": "NY", "North Carolina": "NC", "North Dakota": "ND", "Ohio": "OH",
+    "Oklahoma": "OK", "Oregon": "OR", "Pennsylvania": "PA", "Rhode Island": "RI",
+    "South Carolina": "SC", "South Dakota": "SD", "Tennessee": "TN", "Texas": "TX",
+    "Utah": "UT", "Vermont": "VT", "Virginia": "VA", "Washington": "WA",
+    "West Virginia": "WV", "Wisconsin": "WI", "Wyoming": "WY",
+}
 
 
 def sha256_file(path: Path) -> str:
@@ -44,7 +72,7 @@ def numeric_and_status(series: pd.Series) -> tuple[pd.Series, pd.Series]:
     nums = pd.to_numeric(raw, errors="coerce")
 
     status = pd.Series("ok", index=series.index, dtype="object")
-    status[raw.isin(["**", "*", "N/A", "nan", "None", ""])] = "suppressed"
+    status[raw.isin(["**", "*", "N/A", "NAN", "NONE", ""])] = "suppressed"
     status[raw == "#"] = "top_coded"
     status[nums.isna() & (status == "ok")] = "other_non_numeric"
     return nums, status
@@ -61,7 +89,6 @@ def main() -> None:
     base_year = max(available_base) if available_base else max(cpi_map)
     cpi_base = cpi_map[base_year]
 
-    # Беремо файли верхнього рівня data/raw; якщо раптом порожньо — шукаємо рекурсивно
     files = sorted(RAW_DIR.glob("state_M*_dl.xlsx"))
     if not files:
         files = sorted(RAW_DIR.rglob("state_M*_dl.xlsx"))
@@ -80,21 +107,32 @@ def main() -> None:
         if year in processed_years:
             continue
 
+        if year not in OCC_SOURCE_MAP:
+            print(f"[SKIP] {year}: немає в OCC_SOURCE_MAP")
+            continue
+
+        source_occ_code, mapping_method, mapping_conf = OCC_SOURCE_MAP[year]
+
         df = read_bls_excel(path)
         df["OCC_CODE"] = df["OCC_CODE"].astype(str).str.strip()
 
         ds = df[
-            (df["OCC_CODE"] == OCC_CODE_TARGET) &
+            (df["OCC_CODE"] == source_occ_code) &
             (df["AREA_TYPE"].astype(str).str.strip() == "2")
         ].copy()
 
         if ds.empty:
-            print(f"[WARN] {year}: не знайдено рядків для {OCC_CODE_TARGET} / AREA_TYPE=2")
+            print(f"[WARN] {year}: не знайдено рядків для {source_occ_code} / AREA_TYPE=2")
             continue
 
         tot_emp, tot_emp_status = numeric_and_status(ds["TOT_EMP"])
         a_median, median_status = numeric_and_status(ds["A_MEDIAN"])
-        a_mean, mean_status = numeric_and_status(ds["A_MEAN"])
+
+        if "A_MEAN" in ds.columns:
+            a_mean, mean_status = numeric_and_status(ds["A_MEAN"])
+        else:
+            a_mean = pd.Series([pd.NA] * len(ds), index=ds.index, dtype="object")
+            mean_status = pd.Series(["suppressed"] * len(ds), index=ds.index, dtype="object")
 
         ds["year"] = year
         ds["tot_emp"] = tot_emp
@@ -107,12 +145,26 @@ def main() -> None:
         for col in ["A_PCT10", "A_PCT25", "A_PCT75", "A_PCT90"]:
             if col in ds.columns:
                 ds[col.lower()] = pd.to_numeric(ds[col], errors="coerce")
+            else:
+                ds[col.lower()] = pd.NA
 
-        ds["prim_state"] = ds["PRIM_STATE"].astype(str).str.strip()
         ds["area"] = ds["AREA"].astype(str).str.strip()
         ds["area_title"] = ds["AREA_TITLE"].astype(str).str.strip()
-        ds["occ_code"] = ds["OCC_CODE"]
-        ds["occ_title"] = ds["OCC_TITLE"].astype(str).str.strip()
+
+        # PRIM_STATE з'явився не в усіх роках: для старих файлів мапимо з AREA_TITLE
+        if "PRIM_STATE" in ds.columns:
+            ds["prim_state"] = ds["PRIM_STATE"].astype(str).str.strip()
+        else:
+            ds["prim_state"] = (
+                ds["area_title"].map(STATE_NAME_TO_ABBR).fillna(ds["area"])
+            )
+
+        ds["source_occ_code"] = ds["OCC_CODE"]
+        ds["source_occ_title"] = ds["OCC_TITLE"].astype(str).str.strip()
+        ds["occ_code"] = OCC_CODE_TARGET
+        ds["occ_title"] = OCC_TITLE_TARGET
+        ds["mapping_method"] = mapping_method
+        ds["mapping_confidence"] = mapping_conf
 
         cpi_year = cpi_map.get(year)
         ds["cpi"] = cpi_year
@@ -126,8 +178,12 @@ def main() -> None:
         ds["base_year"] = base_year
 
         keep_cols = [
-            "year", "area", "area_title", "prim_state", "occ_code", "occ_title",
-            "tot_emp", "tot_emp_status", "a_median", "median_status",
+            "year", "area", "area_title", "prim_state",
+            "occ_code", "occ_title",
+            "source_occ_code", "source_occ_title",
+            "mapping_method", "mapping_confidence",
+            "tot_emp", "tot_emp_status",
+            "a_median", "median_status",
             "a_mean", "mean_status",
             "a_pct10", "a_pct25", "a_pct75", "a_pct90",
             "cpi", "real_median_base", "real_mean_base", "base_year",
@@ -139,9 +195,11 @@ def main() -> None:
             "file": path.name,
             "sha256": sha256_file(path),
             "rows_extracted": int(len(ds)),
+            "source_occ_code": source_occ_code,
+            "mapping_method": mapping_method,
         }
         processed_years.add(year)
-        print(f"[OK] {year}: {len(ds)} рядків (файл: {path.name})")
+        print(f"[OK] {year}: {len(ds)} рядків (source={source_occ_code}, {mapping_method})")
 
     if not frames:
         raise SystemExit("Немає даних для об'єднання")
@@ -156,7 +214,7 @@ def main() -> None:
     meta = {
         "generated_at": datetime.now().isoformat(timespec="seconds"),
         "occupation_code": OCC_CODE_TARGET,
-        "occupation_title": "Data Scientists",
+        "occupation_title": OCC_TITLE_TARGET,
         "base_year": base_year,
         "cpi_base": cpi_base,
         "years": sorted(all_df["year"].unique().tolist()),
@@ -167,11 +225,6 @@ def main() -> None:
 
     print(f"\nЗбережено: {STAGING_CSV} ({len(all_df)} рядків, роки: {meta['years']})")
     print(f"Базовий рік для реальних зарплат: {base_year} (CPI={cpi_base:.2f})")
-
-    last_year = all_df["year"].max()
-    top = all_df[all_df["year"] == last_year].sort_values("real_median_base", ascending=False).head(5)
-    print(f"\nТоп-5 штатів за реальною медіаною ({last_year}, у цінах {base_year}):")
-    print(top[["area_title", "tot_emp", "a_median", "real_median_base"]].to_string(index=False))
 
 
 if __name__ == "__main__":
