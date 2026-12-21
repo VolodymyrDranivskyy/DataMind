@@ -4,10 +4,11 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-st.set_page_config(page_title="DataMind — Data Scientists (SQLite)", layout="wide")
+st.set_page_config(page_title="DataMind — Data Scientists (SQLite + ML)", layout="wide")
 
 DB_PATH = Path("database/datamind.db")
 BASE_YEAR = 2025
+ANALYTICS_DIR = Path("data/analytics")
 
 
 def get_conn() -> sqlite3.Connection:
@@ -19,18 +20,8 @@ def get_conn() -> sqlite3.Connection:
 @st.cache_data(ttl=3600)
 def load_salary_view(include_broader: bool) -> pd.DataFrame:
     conn = get_conn()
-    if include_broader:
-        where = "1=1"
-        params = ()
-    else:
-        where = "mapping_method = 'exact'"
-        params = ()
-    sql = f"""
-        SELECT *
-        FROM v_real_salary_by_state
-        WHERE {where}
-    """
-    df = pd.read_sql_query(sql, conn, params=params)
+    where = "1=1" if include_broader else "mapping_method = 'exact'"
+    df = pd.read_sql_query(f"SELECT * FROM v_real_salary_by_state WHERE {where}", conn)
     conn.close()
     return df
 
@@ -39,12 +30,8 @@ def load_salary_view(include_broader: bool) -> pd.DataFrame:
 def load_employment() -> pd.DataFrame:
     conn = get_conn()
     sql = """
-        SELECT
-            fe.date_id AS year,
-            dg.state_code,
-            dg.area_title,
-            fe.employment,
-            fe.value_status
+        SELECT fe.date_id AS year, dg.state_code, dg.area_title,
+               fe.employment, fe.value_status
         FROM fact_employment fe
         JOIN dim_geography dg ON dg.geography_id = fe.geography_id
         JOIN dim_occupation do ON do.occupation_id = fe.occupation_id
@@ -59,16 +46,11 @@ def load_employment() -> pd.DataFrame:
 def load_dq() -> pd.DataFrame:
     conn = get_conn()
     sql = """
-        SELECT
-            date_id AS year,
-            COUNT(*) AS total_rows,
-            COUNT(estimate) AS non_null_rows,
-            SUM(CASE WHEN value_status = 'suppressed' THEN 1 ELSE 0 END) AS suppressed_rows,
-            SUM(CASE WHEN value_status = 'top_coded' THEN 1 ELSE 0 END) AS top_coded_rows,
-            ROUND(100.0 * SUM(CASE WHEN value_status = 'suppressed' THEN 1 ELSE 0 END) / COUNT(*), 2) AS suppressed_pct
-        FROM fact_salary
-        GROUP BY date_id
-        ORDER BY date_id
+        SELECT date_id AS year, COUNT(*) AS total_rows, COUNT(estimate) AS non_null_rows,
+               SUM(CASE WHEN value_status='suppressed' THEN 1 ELSE 0 END) AS suppressed_rows,
+               SUM(CASE WHEN value_status='top_coded' THEN 1 ELSE 0 END) AS top_coded_rows,
+               ROUND(100.0*SUM(CASE WHEN value_status='suppressed' THEN 1 ELSE 0 END)/COUNT(*), 2) AS suppressed_pct
+        FROM fact_salary GROUP BY date_id ORDER BY date_id
     """
     df = pd.read_sql_query(sql, conn)
     conn.close()
@@ -78,21 +60,34 @@ def load_dq() -> pd.DataFrame:
 @st.cache_data(ttl=3600)
 def load_meta() -> dict:
     p = Path("data/staging/ds_state_trends_meta.json")
-    if p.exists():
-        return json.loads(p.read_text(encoding="utf-8"))
-    return {}
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+
+
+@st.cache_data(ttl=3600)
+def load_ml_artifacts():
+    ets_csv = ANALYTICS_DIR / "forecast_ets.csv"
+    ets_json = ANALYTICS_DIR / "forecast_ets.json"
+    ridge_json = ANALYTICS_DIR / "panel_ridge_metrics.json"
+    ridge_fc = ANALYTICS_DIR / "panel_forecast_2026.csv"
+
+    ets_df = pd.read_csv(ets_csv) if ets_csv.exists() else pd.DataFrame()
+    ets_meta = json.loads(ets_json.read_text(encoding="utf-8")) if ets_json.exists() else {}
+    ridge_meta = json.loads(ridge_json.read_text(encoding="utf-8")) if ridge_json.exists() else {}
+    ridge_df = pd.read_csv(ridge_fc, dtype={"state_code": str}) if ridge_fc.exists() else pd.DataFrame()
+    return ets_df, ets_meta, ridge_meta, ridge_df
 
 
 include_broader = st.sidebar.checkbox(
     "Include 2019–2020 (SOC 15-2098, broader proxy)",
     value=False,
-    help="2019–2020 use a broader SOC category (15-2098) with mapping confidence 0.6.",
+    help="2019–2020 use broader SOC category 15-2098 (mapping confidence 0.6).",
 )
 
 sal = load_salary_view(include_broader)
 emp = load_employment()
 dq = load_dq()
 meta = load_meta()
+ets_df, ets_meta, ridge_meta, ridge_df = load_ml_artifacts()
 
 sal_med = sal[sal["measure"] == "a_median"].dropna(subset=[f"real_estimate_{BASE_YEAR}"]).copy()
 sal_mean = sal[sal["measure"] == "a_mean"].dropna(subset=[f"real_estimate_{BASE_YEAR}"]).copy()
@@ -104,15 +99,13 @@ last_df = sal_med[sal_med["year"] == last_year].copy()
 st.title("DataMind — Data Scientists (SOC 15-2051)")
 st.caption(
     f"Source: BLS OEWS State + BLS CPI-U (base {BASE_YEAR}). "
-    f"Real wages adjusted to {BASE_YEAR} dollars. Data loaded from SQLite Star Schema."
+    f"Real wages adjusted to {BASE_YEAR} dollars. Loaded from SQLite Star Schema."
 )
 
-# --- KPI ---
 c1, c2, c3, c4 = st.columns(4)
 c1.metric("Data Years", f"{min(years)}–{last_year}")
 c2.metric(f"States + DC ({last_year})", last_df["state_code"].nunique())
-suppressed_total = int(dq["suppressed_rows"].sum())
-c3.metric("Suppressed cells (all years)", suppressed_total)
+c3.metric("Suppressed cells (all years)", int(dq["suppressed_rows"].sum()))
 if not last_df.empty:
     top_row = last_df.sort_values(f"real_estimate_{BASE_YEAR}", ascending=False).iloc[0]
     c4.metric(
@@ -123,9 +116,8 @@ if not last_df.empty:
 
 st.divider()
 
-# --- Tabs ---
-tab_trend, tab_compare, tab_sql, tab_dq = st.tabs(
-    ["Trend & Overview", "State Comparison", "SQL Analytics", "Data Quality"]
+tab_trend, tab_compare, tab_sql, tab_ml, tab_dq = st.tabs(
+    ["Trend & Overview", "State Comparison", "SQL Analytics", "Forecast & ML", "Data Quality"]
 )
 
 with tab_trend:
@@ -135,17 +127,12 @@ with tab_trend:
     selected_state = st.selectbox("Select state or aggregate", state_options, index=0)
 
     if selected_state == ALL_STATES:
-        merged = sal_med.merge(
-            emp[["year", "state_code", "employment"]], on=["year", "state_code"], how="left"
-        )
+        merged = sal_med.merge(emp[["year", "state_code", "employment"]], on=["year", "state_code"], how="left")
         merged["w"] = merged["employment"].fillna(0)
         merged["w_real"] = merged[f"real_estimate_{BASE_YEAR}"] * merged["w"]
         merged["w_nom"] = merged["nominal_estimate"] * merged["w"]
         trend = merged.groupby("year").agg(
-            sum_w=("w", "sum"),
-            sum_real=("w_real", "sum"),
-            sum_nom=("w_nom", "sum"),
-            n_states=("state_code", "nunique"),
+            sum_w=("w", "sum"), sum_real=("w_real", "sum"), sum_nom=("w_nom", "sum"), n_states=("state_code", "nunique")
         ).reset_index()
         trend["Real Median (proxy)"] = trend["sum_real"] / trend["sum_w"]
         trend["Nominal Median (proxy)"] = trend["sum_nom"] / trend["sum_w"]
@@ -164,60 +151,96 @@ with tab_trend:
 
 with tab_compare:
     st.subheader(f"State Comparison ({last_year})")
-    metric_choice = st.radio(
-        "Metric",
-        [f"Real Median ({BASE_YEAR} USD)", "Nominal Median"],
-        horizontal=True,
-    )
+    metric_choice = st.radio("Metric", [f"Real Median ({BASE_YEAR} USD)", "Nominal Median"], horizontal=True)
     sort_col = f"real_estimate_{BASE_YEAR}" if metric_choice.startswith("Real") else "nominal_estimate"
     max_n = max(10, int(last_df["area_title"].nunique()))
     top_n = st.slider("Show top N states", 10, max_n, min(20, max_n))
     chart_df = last_df.sort_values(sort_col, ascending=False).head(top_n)
     st.bar_chart(chart_df, x="area_title", y=sort_col, sort=f"-{sort_col}")
     with st.expander("Show state table"):
-        cols = [
-            "year", "state_code", "area_title", "source_occ_code", "mapping_method",
-            "mapping_confidence", "nominal_estimate", f"real_estimate_{BASE_YEAR}", "value_status"
-        ]
+        cols = ["year", "state_code", "area_title", "source_occ_code", "mapping_method",
+                "mapping_confidence", "nominal_estimate", f"real_estimate_{BASE_YEAR}", "value_status"]
         cols = [c for c in cols if c in last_df.columns]
         st.dataframe(last_df.sort_values(sort_col, ascending=False)[cols], width="stretch")
 
 with tab_sql:
-    st.subheader("SQL Analytics: Rank Dynamics, Mean-Median Gap, National Proxy")
-    st.markdown(
-        """
-        - **National proxy** = `SUM(real_median * employment) / SUM(employment)` over states per year.
-        - **Mean–Median gap** = `(mean - median) / median * 100%`; positive means right-skewed distribution.
-        """
-    )
+    st.subheader("SQL Analytics: Rank Dynamics, Mean–Median Gap, National Proxy")
     if not last_df.empty:
-        merged_last = last_df.merge(
-            emp[["year", "state_code", "employment"]], on=["year", "state_code"], how="left"
-        )
+        merged_last = last_df.merge(emp[["year", "state_code", "employment"]], on=["year", "state_code"], how="left")
         w_sum = (merged_last[f"real_estimate_{BASE_YEAR}"] * merged_last["employment"].fillna(0)).sum()
         emp_sum = merged_last["employment"].fillna(0).sum()
         proxy = w_sum / emp_sum if emp_sum else None
         if proxy:
             st.metric("Employment-weighted national proxy (real median)", f"${proxy:,.0f}")
-
-        # Mean-median gap table (pivot via merge on state)
         if not sal_mean.empty:
             last_mean = sal_mean[sal_mean["year"] == last_year][
                 ["state_code", "area_title", f"real_estimate_{BASE_YEAR}"]
             ].rename(columns={f"real_estimate_{BASE_YEAR}": "real_mean"})
-            gap_df = last_df[
-                ["state_code", "area_title", f"real_estimate_{BASE_YEAR}"]
-            ].rename(columns={f"real_estimate_{BASE_YEAR}": "real_median"}).merge(
-                last_mean, on=["state_code", "area_title"], how="inner"
-            )
-            gap_df["mean_minus_median_pct"] = (
-                100.0 * (gap_df["real_mean"] - gap_df["real_median"]) / gap_df["real_median"]
-            )
+            gap_df = last_df[["state_code", "area_title", f"real_estimate_{BASE_YEAR}"]].rename(
+                columns={f"real_estimate_{BASE_YEAR}": "real_median"}
+            ).merge(last_mean, on=["state_code", "area_title"], how="inner")
+            gap_df["mean_minus_median_pct"] = 100.0 * (gap_df["real_mean"] - gap_df["real_median"]) / gap_df["real_median"]
             st.markdown("**Top 10 Mean–Median Gaps (2025)**")
-            st.dataframe(
-                gap_df.sort_values("mean_minus_median_pct", ascending=False).head(10),
-                width="stretch",
-            )
+            st.dataframe(gap_df.sort_values("mean_minus_median_pct", ascending=False).head(10), width="stretch")
+
+with tab_ml:
+    st.subheader("Forecast & ML (Nominal Median, 2026)")
+    st.caption(
+        "Nominal forecasts are produced to avoid cascading CPI errors; real wages are shown historically only. "
+        "Walk-forward validation uses chronological folds (no random shuffle)."
+    )
+
+    if not ets_df.empty and ets_meta:
+        exact_meta = ets_meta.get("exact_series", {})
+        fc_rows = exact_meta.get("forecast_2026", [])
+        ets_m = exact_meta.get("walk_forward", {}).get("ets_metrics", {})
+        naive_m = exact_meta.get("walk_forward", {}).get("naive_metrics", {})
+
+        col_a, col_b, col_c = st.columns(3)
+        if fc_rows:
+            fc0 = fc_rows[0]
+            col_a.metric("ETS Forecast 2026 (nominal proxy)", f"${fc0['forecast_nominal_median']:,.0f}")
+            col_b.metric("95% Prediction Interval", f"${fc0['pi_low_95']:,.0f} – ${fc0['pi_high_95']:,.0f}")
+        col_c.metric("ETS WAPE (exact, walk-forward)", f"{ets_m.get('WAPE_pct', float('nan')):.2f}%")
+
+        st.markdown("**National proxy: actuals (2021–2025) + ETS forecast (2026)**")
+        hist = ets_df[ets_df["type"] == "actual"][["year", "value"]].copy()
+        fc_only = ets_df[ets_df["type"] == "forecast"][["year", "value"]].copy()
+        plot_df = pd.concat([hist, fc_only], ignore_index=True).set_index("year")
+        st.line_chart(plot_df[["value"]])
+
+        st.markdown("**Walk-forward metrics: ETS (damped Holt) vs Naive — exact series**")
+        m_df = pd.DataFrame([
+            {"model": "ETS (damped Holt)", **ets_m},
+            {"model": "Naive (last value)", **naive_m},
+        ])
+        st.dataframe(m_df, width="stretch")
+
+        with st.expander("Forecast table (2026)"):
+            st.dataframe(pd.DataFrame(fc_rows), width="stretch")
+    else:
+        st.info("Run `python machine_learning/forecast_ets.py` to generate ETS artifacts.")
+
+    st.divider()
+    if ridge_meta and not ridge_df.empty:
+        st.markdown("**Panel Ridge (state × year): walk-forward overall metrics**")
+        r_df = pd.DataFrame([
+            {"model": "Panel Ridge(alpha=1.0)", **ridge_meta.get("overall_ridge", {})},
+            {"model": "Naive (lag median)", **ridge_meta.get("overall_naive", {})},
+        ])
+        st.dataframe(r_df, width="stretch")
+
+        st.markdown("**Top 10 states — Ridge nominal forecast 2026**")
+        show_cols = ["state_code", "area_title", "nominal_2025", "forecast_nominal_2026", "implied_yoy_pct"]
+        show_cols = [c for c in show_cols if c in ridge_df.columns]
+        st.dataframe(ridge_df[show_cols].head(10), width="stretch")
+
+        st.caption(
+            "Methodological note: national ETS WAPE (~1.4%) is much lower than state-level panel WAPE (~7%) "
+            "because aggregation smooths idiosyncratic state shocks and small-sample volatility."
+        )
+    else:
+        st.info("Run `python machine_learning/panel_ridge.py` to generate panel forecast artifacts.")
 
 with tab_dq:
     st.subheader("Data Quality & Lineage")
