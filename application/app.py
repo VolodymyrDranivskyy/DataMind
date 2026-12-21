@@ -1,193 +1,228 @@
 import json
+import sqlite3
 from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-st.set_page_config(page_title="DataMind — Data Scientists 2021–2025", layout="wide")
+st.set_page_config(page_title="DataMind — Data Scientists (SQLite)", layout="wide")
 
-STAGING_CSV = Path("data/staging/ds_state_trends.csv")
-META_JSON = Path("data/staging/ds_state_trends_meta.json")
-
-
-@st.cache_data
-def load_data() -> pd.DataFrame:
-    return pd.read_csv(STAGING_CSV)
+DB_PATH = Path("database/datamind.db")
+BASE_YEAR = 2025
 
 
-@st.cache_data
+def get_conn() -> sqlite3.Connection:
+    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
+    conn.execute("PRAGMA foreign_keys = ON")
+    return conn
+
+
+@st.cache_data(ttl=3600)
+def load_salary_view(include_broader: bool) -> pd.DataFrame:
+    conn = get_conn()
+    if include_broader:
+        where = "1=1"
+        params = ()
+    else:
+        where = "mapping_method = 'exact'"
+        params = ()
+    sql = f"""
+        SELECT *
+        FROM v_real_salary_by_state
+        WHERE {where}
+    """
+    df = pd.read_sql_query(sql, conn, params=params)
+    conn.close()
+    return df
+
+
+@st.cache_data(ttl=3600)
+def load_employment() -> pd.DataFrame:
+    conn = get_conn()
+    sql = """
+        SELECT
+            fe.date_id AS year,
+            dg.state_code,
+            dg.area_title,
+            fe.employment,
+            fe.value_status
+        FROM fact_employment fe
+        JOIN dim_geography dg ON dg.geography_id = fe.geography_id
+        JOIN dim_occupation do ON do.occupation_id = fe.occupation_id
+        WHERE do.occ_code = '15-2051'
+    """
+    df = pd.read_sql_query(sql, conn)
+    conn.close()
+    return df
+
+
+@st.cache_data(ttl=3600)
+def load_dq() -> pd.DataFrame:
+    conn = get_conn()
+    sql = """
+        SELECT
+            date_id AS year,
+            COUNT(*) AS total_rows,
+            COUNT(estimate) AS non_null_rows,
+            SUM(CASE WHEN value_status = 'suppressed' THEN 1 ELSE 0 END) AS suppressed_rows,
+            SUM(CASE WHEN value_status = 'top_coded' THEN 1 ELSE 0 END) AS top_coded_rows,
+            ROUND(100.0 * SUM(CASE WHEN value_status = 'suppressed' THEN 1 ELSE 0 END) / COUNT(*), 2) AS suppressed_pct
+        FROM fact_salary
+        GROUP BY date_id
+        ORDER BY date_id
+    """
+    df = pd.read_sql_query(sql, conn)
+    conn.close()
+    return df
+
+
+@st.cache_data(ttl=3600)
 def load_meta() -> dict:
-    if META_JSON.exists():
-        return json.loads(META_JSON.read_text(encoding="utf-8"))
+    p = Path("data/staging/ds_state_trends_meta.json")
+    if p.exists():
+        return json.loads(p.read_text(encoding="utf-8"))
     return {}
 
 
-df = load_data()
+include_broader = st.sidebar.checkbox(
+    "Include 2019–2020 (SOC 15-2098, broader proxy)",
+    value=False,
+    help="2019–2020 use a broader SOC category (15-2098) with mapping confidence 0.6.",
+)
+
+sal = load_salary_view(include_broader)
+emp = load_employment()
+dq = load_dq()
 meta = load_meta()
 
-base_year = int(meta.get("base_year", df["base_year"].dropna().iloc[0]))
-years = sorted(df["year"].unique().tolist())
+sal_med = sal[sal["measure"] == "a_median"].dropna(subset=[f"real_estimate_{BASE_YEAR}"]).copy()
+sal_mean = sal[sal["measure"] == "a_mean"].dropna(subset=[f"real_estimate_{BASE_YEAR}"]).copy()
+
+years = sorted(sal_med["year"].unique().tolist())
 last_year = max(years)
-last_df = df[df["year"] == last_year].copy()
+last_df = sal_med[sal_med["year"] == last_year].copy()
 
 st.title("DataMind — Data Scientists (SOC 15-2051)")
 st.caption(
-    f"Source: BLS OEWS State ({min(years)}–{last_year}) + BLS CPI-U. "
-    f"Real wages are adjusted to {base_year} dollars."
+    f"Source: BLS OEWS State + BLS CPI-U (base {BASE_YEAR}). "
+    f"Real wages adjusted to {BASE_YEAR} dollars. Data loaded from SQLite Star Schema."
 )
 
-# --- Key metrics ---
+# --- KPI ---
 c1, c2, c3, c4 = st.columns(4)
 c1.metric("Data Years", f"{min(years)}–{last_year}")
-c2.metric(f"States + DC ({last_year})", last_df["area_title"].nunique())
-suppressed_total = int(
-    (df["tot_emp_status"] != "ok").sum() + (df["median_status"] != "ok").sum()
-)
-c3.metric("Suppressed / non-numeric cells", suppressed_total)
-
-last_real_df = last_df.dropna(subset=["real_median_base"]).sort_values(
-    "real_median_base", ascending=False
-)
-if not last_real_df.empty:
-    top_row = last_real_df.iloc[0]
+c2.metric(f"States + DC ({last_year})", last_df["state_code"].nunique())
+suppressed_total = int(dq["suppressed_rows"].sum())
+c3.metric("Suppressed cells (all years)", suppressed_total)
+if not last_df.empty:
+    top_row = last_df.sort_values(f"real_estimate_{BASE_YEAR}", ascending=False).iloc[0]
     c4.metric(
         f"Max Real Median ({last_year})",
-        f"${top_row['real_median_base']:,.0f}",
-        f"↑ {top_row['area_title']}",
+        f"${top_row[f'real_estimate_{BASE_YEAR}']:,.0f}",
+        top_row["area_title"],
     )
 
 st.divider()
 
-# --- Time trend ---
-st.subheader("Wage Dynamics Over Time")
-ALL_STATES = "All states (employment-weighted proxy)"
-state_options = [ALL_STATES] + sorted(df["area_title"].dropna().unique().tolist())
-selected_state = st.selectbox("Select a state or aggregate", state_options, index=0)
+# --- Tabs ---
+tab_trend, tab_compare, tab_sql, tab_dq = st.tabs(
+    ["Trend & Overview", "State Comparison", "SQL Analytics", "Data Quality"]
+)
 
-if selected_state == ALL_STATES:
-    tmp = df.dropna(subset=["tot_emp", "a_median"]).copy()
-    tmp["w_median"] = tmp["a_median"] * tmp["tot_emp"]
-    tmp["w_real_median"] = tmp["real_median_base"] * tmp["tot_emp"]
-    tmp["w_mean"] = tmp["a_mean"] * tmp["tot_emp"]
-    tmp["w_real_mean"] = tmp["real_mean_base"] * tmp["tot_emp"]
-    trend = (
-        tmp.groupby("year")
-        .agg(
-            tot_emp=("tot_emp", "sum"),
-            w_median=("w_median", "sum"),
-            w_real_median=("w_real_median", "sum"),
-            w_mean=("w_mean", "sum"),
-            w_real_mean=("w_real_mean", "sum"),
+with tab_trend:
+    st.subheader("Wage Dynamics Over Time")
+    ALL_STATES = "All states (employment-weighted proxy)"
+    state_options = [ALL_STATES] + sorted(sal_med["area_title"].dropna().unique().tolist())
+    selected_state = st.selectbox("Select state or aggregate", state_options, index=0)
+
+    if selected_state == ALL_STATES:
+        merged = sal_med.merge(
+            emp[["year", "state_code", "employment"]], on=["year", "state_code"], how="left"
         )
-        .reset_index()
+        merged["w"] = merged["employment"].fillna(0)
+        merged["w_real"] = merged[f"real_estimate_{BASE_YEAR}"] * merged["w"]
+        merged["w_nom"] = merged["nominal_estimate"] * merged["w"]
+        trend = merged.groupby("year").agg(
+            sum_w=("w", "sum"),
+            sum_real=("w_real", "sum"),
+            sum_nom=("w_nom", "sum"),
+            n_states=("state_code", "nunique"),
+        ).reset_index()
+        trend["Real Median (proxy)"] = trend["sum_real"] / trend["sum_w"]
+        trend["Nominal Median (proxy)"] = trend["sum_nom"] / trend["sum_w"]
+        plot_col = "Real Median (proxy)"
+        st.caption("Employment-weighted proxy across states (may differ from official BLS national estimate).")
+    else:
+        trend = sal_med[sal_med["area_title"] == selected_state].sort_values("year").copy()
+        trend["Real Median"] = trend[f"real_estimate_{BASE_YEAR}"]
+        trend["Nominal Median"] = trend["nominal_estimate"]
+        plot_col = "Real Median"
+        st.caption(f"State: {selected_state}")
+
+    st.line_chart(trend.set_index("year")[[plot_col]])
+    with st.expander("Show trend table"):
+        st.dataframe(trend, width="stretch")
+
+with tab_compare:
+    st.subheader(f"State Comparison ({last_year})")
+    metric_choice = st.radio(
+        "Metric",
+        [f"Real Median ({BASE_YEAR} USD)", "Nominal Median"],
+        horizontal=True,
     )
-    trend["Real Median (proxy)"] = trend["w_real_median"] / trend["tot_emp"]
-    trend["Nominal Median (proxy)"] = trend["w_median"] / trend["tot_emp"]
-    trend["Real Mean (proxy)"] = trend["w_real_mean"] / trend["tot_emp"]
-    trend["Nominal Mean (proxy)"] = trend["w_mean"] / trend["tot_emp"]
-    trend_note = (
-        "Aggregate across jurisdictions, weighted by employment "
-        "(proxy, not official US total). May differ from official BLS national estimate."
+    sort_col = f"real_estimate_{BASE_YEAR}" if metric_choice.startswith("Real") else "nominal_estimate"
+    max_n = max(10, int(last_df["area_title"].nunique()))
+    top_n = st.slider("Show top N states", 10, max_n, min(20, max_n))
+    chart_df = last_df.sort_values(sort_col, ascending=False).head(top_n)
+    st.bar_chart(chart_df, x="area_title", y=sort_col, sort=f"-{sort_col}")
+    with st.expander("Show state table"):
+        cols = [
+            "year", "state_code", "area_title", "source_occ_code", "mapping_method",
+            "mapping_confidence", "nominal_estimate", f"real_estimate_{BASE_YEAR}", "value_status"
+        ]
+        cols = [c for c in cols if c in last_df.columns]
+        st.dataframe(last_df.sort_values(sort_col, ascending=False)[cols], width="stretch")
+
+with tab_sql:
+    st.subheader("SQL Analytics: Rank Dynamics, Mean-Median Gap, National Proxy")
+    st.markdown(
+        """
+        - **National proxy** = `SUM(real_median * employment) / SUM(employment)` over states per year.
+        - **Mean–Median gap** = `(mean - median) / median * 100%`; positive means right-skewed distribution.
+        """
     )
-else:
-    trend = df[df["area_title"] == selected_state].sort_values("year").copy()
-    trend["Real Median"] = trend["real_median_base"]
-    trend["Nominal Median"] = trend["a_median"]
-    trend["Real Mean"] = trend["real_mean_base"]
-    trend["Nominal Mean"] = trend["a_mean"]
-    trend_note = f"State: {selected_state}"
+    if not last_df.empty:
+        merged_last = last_df.merge(
+            emp[["year", "state_code", "employment"]], on=["year", "state_code"], how="left"
+        )
+        w_sum = (merged_last[f"real_estimate_{BASE_YEAR}"] * merged_last["employment"].fillna(0)).sum()
+        emp_sum = merged_last["employment"].fillna(0).sum()
+        proxy = w_sum / emp_sum if emp_sum else None
+        if proxy:
+            st.metric("Employment-weighted national proxy (real median)", f"${proxy:,.0f}")
 
-st.caption(trend_note)
+        # Mean-median gap table (pivot via merge on state)
+        if not sal_mean.empty:
+            last_mean = sal_mean[sal_mean["year"] == last_year][
+                ["state_code", "area_title", f"real_estimate_{BASE_YEAR}"]
+            ].rename(columns={f"real_estimate_{BASE_YEAR}": "real_mean"})
+            gap_df = last_df[
+                ["state_code", "area_title", f"real_estimate_{BASE_YEAR}"]
+            ].rename(columns={f"real_estimate_{BASE_YEAR}": "real_median"}).merge(
+                last_mean, on=["state_code", "area_title"], how="inner"
+            )
+            gap_df["mean_minus_median_pct"] = (
+                100.0 * (gap_df["real_mean"] - gap_df["real_median"]) / gap_df["real_median"]
+            )
+            st.markdown("**Top 10 Mean–Median Gaps (2025)**")
+            st.dataframe(
+                gap_df.sort_values("mean_minus_median_pct", ascending=False).head(10),
+                width="stretch",
+            )
 
-metric_choice = st.radio(
-    "Metric",
-    ["Real Median", "Nominal Median", "Real Mean", "Nominal Mean"],
-    horizontal=True,
-)
-
-if selected_state == ALL_STATES:
-    col_name = {
-        "Real Median": "Real Median (proxy)",
-        "Nominal Median": "Nominal Median (proxy)",
-        "Real Mean": "Real Mean (proxy)",
-        "Nominal Mean": "Nominal Mean (proxy)",
-    }[metric_choice]
-else:
-    col_name = metric_choice
-
-trend_plot = trend.set_index("year")[[col_name]]
-st.line_chart(trend_plot)
-
-with st.expander("Show trend table"):
-    st.dataframe(trend[["year", "tot_emp", col_name]], width="stretch")
-
-st.divider()
-
-# --- State comparison ---
-st.subheader(f"State Comparison ({last_year})")
-mode = st.radio(
-    "Metric for comparison",
-    [
-        f"Real Median ({base_year} USD)",
-        "Nominal Median",
-        "Real Mean",
-        "Nominal Mean",
-    ],
-    horizontal=True,
-)
-
-col_map = {
-    f"Real Median ({base_year} USD)": "real_median_base",
-    "Nominal Median": "a_median",
-    "Real Mean": "real_mean_base",
-    "Nominal Mean": "a_mean",
-}
-sort_col = col_map[mode]
-
-max_n = max(10, int(last_df["area_title"].nunique()))
-top_n = st.slider(
-    "Show top N states", min_value=10, max_value=max_n, value=min(20, max_n)
-)
-
-chart_df = last_df.sort_values(sort_col, ascending=False).head(top_n)
-st.bar_chart(chart_df, x="area_title", y=sort_col, sort=f"-{sort_col}")
-
-with st.expander("Show state table"):
-    show_cols = [
-        "area_title",
-        "tot_emp",
-        "tot_emp_status",
-        "a_median",
-        "real_median_base",
-        "a_mean",
-        "real_mean_base",
-    ]
-    show_cols = [c for c in show_cols if c in last_df.columns]
-    st.dataframe(
-        last_df.sort_values(sort_col, ascending=False)[show_cols],
-        width="stretch",
-    )
-
-st.divider()
-
-# --- Data quality ---
-st.subheader("Data Quality & Lineage")
-dq_rows = []
-for y, g in df.groupby("year"):
-    dq_rows.append(
-        {
-            "year": int(y),
-            "rows": int(len(g)),
-            "tot_emp_suppressed": int((g["tot_emp_status"] == "suppressed").sum()),
-            "median_non_ok": int((g["median_status"] != "ok").sum()),
-            "mean_non_ok": int((g["mean_status"] != "ok").sum()),
-            "cpi": float(g["cpi"].dropna().iloc[0]) if g["cpi"].notna().any() else None,
-        }
-    )
-st.dataframe(pd.DataFrame(dq_rows), width="stretch")
-
-if meta.get("raw_files"):
-    with st.expander("RAW files and SHA256"):
-        st.json(meta["raw_files"])
-
-with st.expander("All data (staging)"):
-    st.dataframe(df, width="stretch")
+with tab_dq:
+    st.subheader("Data Quality & Lineage")
+    st.dataframe(dq, width="stretch")
+    if meta.get("raw_files"):
+        with st.expander("RAW files and SHA256"):
+            st.json(meta["raw_files"])
+    st.caption("Suppressed values are stored as NULL in fact_salary with value_status='suppressed'.")
