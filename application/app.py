@@ -111,7 +111,7 @@ DB_SIG = db_signature()
 
 
 @st.cache_data(ttl=3600)
-def load_salary_view(include_broader: bool, _db_sig: tuple) -> pd.DataFrame:
+def load_salary_view(include_broader: bool, db_sig: tuple) -> pd.DataFrame:
     conn = get_conn()
     where = "1=1" if include_broader else "mapping_method = 'exact'"
     df = pd.read_sql_query(
@@ -122,7 +122,7 @@ def load_salary_view(include_broader: bool, _db_sig: tuple) -> pd.DataFrame:
 
 
 @st.cache_data(ttl=3600)
-def load_employment(_db_sig: tuple) -> pd.DataFrame:
+def load_employment(db_sig: tuple) -> pd.DataFrame:
     conn = get_conn()
     sql = """
         SELECT fe.date_id AS year, dg.state_code, dg.area_title,
@@ -138,7 +138,7 @@ def load_employment(_db_sig: tuple) -> pd.DataFrame:
 
 
 @st.cache_data(ttl=3600)
-def load_dq(_db_sig: tuple) -> pd.DataFrame:
+def load_dq(db_sig: tuple) -> pd.DataFrame:
     conn = get_conn()
     sql = """
         SELECT date_id AS year, COUNT(*) AS total_rows, COUNT(estimate) AS non_null_rows,
@@ -152,7 +152,7 @@ def load_dq(_db_sig: tuple) -> pd.DataFrame:
     return df
 
 
-def load_onet(_db_sig: tuple) -> pd.DataFrame:
+def load_onet(db_sig: tuple) -> pd.DataFrame:
     """Small query (~54 rows): read directly, no stale cache risk."""
     conn = get_conn()
     try:
