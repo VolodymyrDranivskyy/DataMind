@@ -3,11 +3,12 @@ import sqlite3
 from pathlib import Path
 import pandas as pd
 
-DB_PATH = Path("database/datamind.db")
-SCHEMA_PATH = Path("database/schema.sql")
-STAGING_CSV = Path("data/staging/ds_state_trends.csv")
-CPI_CSV = Path("data/staging/cpi_annual.csv")
-META_JSON = Path("data/staging/ds_state_trends_meta.json")
+ROOT = Path(__file__).resolve().parents[1]
+DB_PATH = ROOT / "database" / "datamind.db"
+SCHEMA_PATH = ROOT / "database" / "schema.sql"
+STAGING_CSV = ROOT / "data" / "staging" / "ds_state_trends.csv"
+CPI_CSV = ROOT / "data" / "staging" / "cpi_annual.csv"
+META_JSON = ROOT / "data" / "staging" / "ds_state_trends_meta.json"
 
 BASE_YEAR = 2025
 OCC_CODE = "15-2051"
@@ -53,6 +54,13 @@ def upsert_source(conn, source_name, dataset_code, release_year, file_sha256):
 
 
 def main() -> None:
+    if not STAGING_CSV.exists():
+        raise FileNotFoundError(f"Staging CSV not found: {STAGING_CSV}")
+    if not CPI_CSV.exists():
+        raise FileNotFoundError(f"CPI CSV not found: {CPI_CSV}")
+    if not SCHEMA_PATH.exists():
+        raise FileNotFoundError(f"Schema SQL not found: {SCHEMA_PATH}")
+
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
     schema_sql = SCHEMA_PATH.read_text(encoding="utf-8")
@@ -69,7 +77,9 @@ def main() -> None:
     meta = json.loads(META_JSON.read_text(encoding="utf-8")) if META_JSON.exists() else {}
     raw_files_meta = meta.get("raw_files", {})
 
-    all_years = sorted(set(df["year"].dropna().astype(int)).union(set(cpi_df["year"].dropna().astype(int))))
+    all_years = sorted(
+        set(df["year"].dropna().astype(int)).union(set(cpi_df["year"].dropna().astype(int)))
+    )
     for y in all_years:
         conn.execute(
             "INSERT OR IGNORE INTO dim_date (date_id, year, is_annual) VALUES (?, ?, 1)",
@@ -245,22 +255,22 @@ def main() -> None:
 
     conn.commit()
 
-    print("=== Кількість рядків у таблицях ===")
+    print("=== Кількість рядків у таблицях ===", flush=True)
     for tbl in [
         "dim_occupation", "dim_geography", "dim_date", "dim_source",
         "occupation_crosswalk",
         "fact_salary", "fact_employment", "fact_cpi", "data_lineage",
     ]:
         cnt = conn.execute(f"SELECT COUNT(*) FROM {tbl}").fetchone()[0]
-        print(f"{tbl:22}: {cnt}")
+        print(f"{tbl:22}: {cnt}", flush=True)
 
-    print("\n=== Crosswalk ===")
+    print("\n=== Crosswalk ===", flush=True)
     for r in conn.execute(
         "SELECT source_occupation_code, mapping_method, mapping_confidence, valid_from, COALESCE(valid_to, 9999) FROM occupation_crosswalk"
     ):
-        print(r)
+        print(r, flush=True)
 
-    print(f"\n=== Топ-5 штатів за реальною медіаною {BASE_YEAR} (SQL JOIN + Window Function) ===")
+    print(f"\n=== Топ-5 штатів за реальною медіаною {BASE_YEAR} (SQL JOIN + Window Function) ===", flush=True)
     query_top = f"""
     WITH ranked AS (
         SELECT
@@ -274,10 +284,10 @@ def main() -> None:
     FROM ranked WHERE rnk <= 5 ORDER BY rnk
     """
     for r in conn.execute(query_top):
-        print(f"#{r[0]:<2} {r[1]:<22} ({r[2]})  nominal=${r[3]:,.0f}  real=${r[4]:,.0f}")
+        print(f"#{r[0]:<2} {r[1]:<22} ({r[2]})  nominal=${r[3]:,.0f}  real=${r[4]:,.0f}", flush=True)
 
     conn.close()
-    print(f"\nБД збережено: {DB_PATH}")
+    print(f"\nБД збережено: {DB_PATH}", flush=True)
 
 
 if __name__ == "__main__":

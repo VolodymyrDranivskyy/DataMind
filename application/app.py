@@ -6,9 +6,10 @@ import streamlit as st
 
 st.set_page_config(page_title="DataMind — Data Scientists (SQLite + ML)", layout="wide")
 
-DB_PATH = Path("database/datamind.db")
+ROOT = Path(__file__).resolve().parents[1]
+DB_PATH = ROOT / "database" / "datamind.db"
 BASE_YEAR = 2025
-ANALYTICS_DIR = Path("data/analytics")
+ANALYTICS_DIR = ROOT / "data" / "analytics"
 
 
 def get_conn() -> sqlite3.Connection:
@@ -21,16 +22,18 @@ def ensure_db() -> None:
     """Build SQLite DB from committed staging CSVs if it doesn't exist (cloud bootstrap)."""
     if DB_PATH.exists():
         return
-    try:
-        import sys
-        root = Path(__file__).resolve().parents[1]
-        if str(root) not in sys.path:
-            sys.path.insert(0, str(root))
-        from ingestion.load_to_db import main as load_main
-        load_main()
-    except Exception as e:
-        st.error(f"Failed to build SQLite DB from staging files: {e}")
-        st.stop()
+    st.info(f"First run: building SQLite database at {DB_PATH} ...")
+    with st.spinner("Building SQLite database from staging CSVs..."):
+        try:
+            import sys
+            if str(ROOT) not in sys.path:
+                sys.path.insert(0, str(ROOT))
+            from ingestion.load_to_db import main as load_main
+            load_main()
+            st.success("SQLite database built successfully.")
+        except Exception as e:
+            st.error(f"Failed to build SQLite DB from staging files: {e}")
+            st.stop()
 
 
 @st.cache_data(ttl=3600)
@@ -75,7 +78,7 @@ def load_dq() -> pd.DataFrame:
 
 @st.cache_data(ttl=3600)
 def load_meta() -> dict:
-    p = Path("data/staging/ds_state_trends_meta.json")
+    p = ROOT / "data" / "staging" / "ds_state_trends_meta.json"
     return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
 
 
