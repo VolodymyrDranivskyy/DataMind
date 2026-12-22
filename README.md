@@ -23,6 +23,7 @@ Pipeline:
 2. `ingestion/clean_data.py` вЂ” parses 2019вЂ“2025 OEWS State XLSX, handles header/case differences, maps 2019вЂ“2020 `15-2098` в†’ canonical `15-2051` (`broader_proxy`), computes real wages (2025 base), records SHA256.
 3. `ingestion/parse_onet.py` вЂ” parses O*NET Task Statements for Data Scientists (`15-2051`, 54 tasks: 51 Core, 3 Supplemental).
 4. `machine_learning/ai_exposure.py` вЂ” rule-based lexical baseline (digital, routine, cognitive, human dimensions) + Sensitivity Analysis (`exposure_low/base/high`).
+4b. `ingestion/parse_onet_peers.py` + `machine_learning/ai_exposure_peers.py` — peer-profession AI exposure benchmark across 11 tech/quant occupations (Data Scientists rank 2/11, mean base 0.436).
 5. `machine_learning/reliability.py` вЂ” generates 30-task manual review sample and computes Test-Retest Reliability (Spearman ПЃ, approx ICC).
 6. `ingestion/load_to_db.py` вЂ” idempotent UPSERT into SQLite Star Schema (`dim_*`, `fact_salary` long format, `fact_employment`, `fact_cpi`, `occupation_crosswalk` SCD Type 2, `onet_task`, `data_lineage`) and creates `v_real_salary_by_state`.
 7. `database/run_queries.py` вЂ” executes analytical SQL in `database/queries/` (Window Functions: rank dynamics, rolling averages, mean-median gap, DQ report, national proxy, crosswalk trend).
@@ -36,7 +37,6 @@ See [docs/methodology.md](docs/methodology.md).
 Python 3.12+ (local 3.14 / Streamlit Cloud 3.12), pandas, requests, python-dotenv, openpyxl, SQLite, statsmodels, scikit-learn, scipy, Streamlit, pytest.
 
 ## Quick Start (local Windows)
-```powershell
 python -m venv venv
 .\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
@@ -47,6 +47,8 @@ python ingestion\fetch_cpi.py
 python ingestion\clean_data.py
 python ingestion\parse_onet.py
 python machine_learning\ai_exposure.py
+python ingestion\parse_onet_peers.py
+python machine_learning\ai_exposure_peers.py
 python machine_learning\reliability.py
 python ingestion\load_to_db.py
 python database\run_queries.py
