@@ -1,5 +1,7 @@
 # DataMind — US Data Scientists Labor Market & Real Wage Analytics
 
+🔗 **Live Demo:** [datamind.streamlit.app](https://datamind-ivclh8kqmeaknjpjyunecz.streamlit.app)
+
 An end-to-end, reproducible analytics platform that combines open US labor data (BLS OEWS, BLS CPI-U) into a normalized Star Schema (SQLite), runs advanced SQL analytics and walk-forward forecasts, and exposes an interactive English-language Streamlit dashboard.
 
 ## Business Value / USP
