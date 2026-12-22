@@ -11,9 +11,13 @@ data/analytics/*
 !data/staging/ds_state_trends.csv
 !data/staging/cpi_annual.csv
 !data/staging/ds_state_trends_meta.json
+!data/staging/onet_tasks_15-2051.csv
+!data/staging/onet_tasks_15-2051_meta.json
 !data/analytics/forecast_ets.json
 !data/analytics/forecast_ets.csv
 !data/analytics/panel_ridge_metrics.json
 !data/analytics/panel_forecast_2026.csv
+!data/analytics/onet_exposure.csv
+!data/analytics/onet_exposure_summary.json
 .DS_Store
 *.db

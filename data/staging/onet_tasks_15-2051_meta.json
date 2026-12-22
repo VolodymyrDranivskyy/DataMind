@@ -1,0 +1,12 @@
+{
+  "source_file": "C:\\Users\\User\\Desktop\\DataMind\\data\\raw\\onet\\Task Statements.xlsx",
+  "source_sha256": "8D713EA9295923A9A391A70AC5327BA32FB122DFECD82AD5A8E50A37CEA2FA99",
+  "target_soc": "15-2051.00",
+  "rows_extracted": 54,
+  "task_types": {
+    "Core": 51,
+    "Supplemental": 3
+  },
+  "processed_at": "2026-12-21T19:37:40",
+  "staging_file": "C:\\Users\\User\\Desktop\\DataMind\\data\\staging\\onet_tasks_15-2051.csv"
+}

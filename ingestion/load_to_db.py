@@ -9,6 +9,7 @@ SCHEMA_PATH = ROOT / "database" / "schema.sql"
 STAGING_CSV = ROOT / "data" / "staging" / "ds_state_trends.csv"
 CPI_CSV = ROOT / "data" / "staging" / "cpi_annual.csv"
 META_JSON = ROOT / "data" / "staging" / "ds_state_trends_meta.json"
+ONET_EXPOSURE_CSV = ROOT / "data" / "analytics" / "onet_exposure.csv"
 
 BASE_YEAR = 2025
 OCC_CODE = "15-2051"
@@ -210,12 +211,58 @@ def main() -> None:
             (yr, float(crow["cpi_value"])),
         )
 
+    # --- O*NET AI Task Exposure ---
+    onet_loaded = 0
+    if ONET_EXPOSURE_CSV.exists():
+        onet_df = pd.read_csv(ONET_EXPOSURE_CSV)
+        for _, r in onet_df.iterrows():
+            conn.execute(
+                """
+                INSERT INTO onet_task
+                    (task_id, occ_code, task_text, task_type,
+                     digital_score, routine_score, cognitive_score, human_score,
+                     exposure_low, exposure_base, exposure_high, exposure_category)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (task_id) DO UPDATE SET
+                    occ_code = excluded.occ_code,
+                    task_text = excluded.task_text,
+                    task_type = excluded.task_type,
+                    digital_score = excluded.digital_score,
+                    routine_score = excluded.routine_score,
+                    cognitive_score = excluded.cognitive_score,
+                    human_score = excluded.human_score,
+                    exposure_low = excluded.exposure_low,
+                    exposure_base = excluded.exposure_base,
+                    exposure_high = excluded.exposure_high,
+                    exposure_category = excluded.exposure_category
+                """,
+                (
+                    str(r["task_id"]),
+                    "15-2051",
+                    str(r["task_text"]),
+                    str(r.get("task_type", "")),
+                    float(r.get("digital_score", 0.0)),
+                    float(r.get("routine_score", 0.0)),
+                    float(r.get("cognitive_score", 0.0)),
+                    float(r.get("human_score", 0.0)),
+                    float(r.get("exposure_low", 0.0)),
+                    float(r.get("exposure_base", 0.0)),
+                    float(r.get("exposure_high", 0.0)),
+                    str(r.get("exposure_category", "low")),
+                ),
+            )
+            onet_loaded += 1
+
     conn.execute(
         """
         INSERT INTO data_lineage (source_id, transformation, rows_affected, notes)
         VALUES (?, 'load_to_db.py', ?, ?)
         """,
-        (cpi_source_id, sal_rows_inserted + emp_rows_inserted, "Staging CSV -> Star Schema (with crosswalk)"),
+        (
+            cpi_source_id,
+            sal_rows_inserted + emp_rows_inserted + onet_loaded,
+            "Staging CSV -> Star Schema (with crosswalk and O*NET exposure)",
+        ),
     )
 
     # VIEW з temporal join до crosswalk
@@ -259,32 +306,10 @@ def main() -> None:
     for tbl in [
         "dim_occupation", "dim_geography", "dim_date", "dim_source",
         "occupation_crosswalk",
-        "fact_salary", "fact_employment", "fact_cpi", "data_lineage",
+        "fact_salary", "fact_employment", "fact_cpi", "onet_task", "data_lineage",
     ]:
         cnt = conn.execute(f"SELECT COUNT(*) FROM {tbl}").fetchone()[0]
         print(f"{tbl:22}: {cnt}", flush=True)
-
-    print("\n=== Crosswalk ===", flush=True)
-    for r in conn.execute(
-        "SELECT source_occupation_code, mapping_method, mapping_confidence, valid_from, COALESCE(valid_to, 9999) FROM occupation_crosswalk"
-    ):
-        print(r, flush=True)
-
-    print(f"\n=== Топ-5 штатів за реальною медіаною {BASE_YEAR} (SQL JOIN + Window Function) ===", flush=True)
-    query_top = f"""
-    WITH ranked AS (
-        SELECT
-            year, area_title, state_code,
-            nominal_estimate, real_estimate_{BASE_YEAR},
-            RANK() OVER (ORDER BY real_estimate_{BASE_YEAR} DESC) AS rnk
-        FROM v_real_salary_by_state
-        WHERE year = {BASE_YEAR} AND measure = 'a_median' AND real_estimate_{BASE_YEAR} IS NOT NULL
-    )
-    SELECT rnk, area_title, state_code, nominal_estimate, real_estimate_{BASE_YEAR}
-    FROM ranked WHERE rnk <= 5 ORDER BY rnk
-    """
-    for r in conn.execute(query_top):
-        print(f"#{r[0]:<2} {r[1]:<22} ({r[2]})  nominal=${r[3]:,.0f}  real=${r[4]:,.0f}", flush=True)
 
     conn.close()
     print(f"\nБД збережено: {DB_PATH}", flush=True)

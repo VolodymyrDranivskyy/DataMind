@@ -105,3 +105,19 @@ CREATE TABLE IF NOT EXISTS occupation_crosswalk (
     valid_to                 INTEGER,
     UNIQUE (source_system, source_occupation_code, valid_from)
 );
+
+-- 10. O*NET Tasks & AI Task Exposure (experimental)
+CREATE TABLE IF NOT EXISTS onet_task (
+    task_id              TEXT PRIMARY KEY,
+    occ_code             TEXT NOT NULL,
+    task_text            TEXT NOT NULL,
+    task_type            TEXT,
+    digital_score        REAL,
+    routine_score        REAL,
+    cognitive_score      REAL,
+    human_score          REAL,
+    exposure_low         REAL,
+    exposure_base        REAL,
+    exposure_high        REAL,
+    exposure_category    TEXT
+);
