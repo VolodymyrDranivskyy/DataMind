@@ -1,0 +1,128 @@
+{
+  "n_occupations": 11,
+  "total_tasks": 308,
+  "occupations": [
+    {
+      "occ_code": "15-2041",
+      "occ_title": "Statisticians",
+      "n_tasks": 44,
+      "mean_base": 0.5096590909090909,
+      "mean_low": 0.31619318181818185,
+      "mean_high": 0.5826704545454546,
+      "share_high_pct": 40.909090909090914,
+      "share_low_pct": 36.36363636363637,
+      "rank": 1
+    },
+    {
+      "occ_code": "15-2051",
+      "occ_title": "Data Scientists",
+      "n_tasks": 54,
+      "mean_base": 0.4356481481481481,
+      "mean_low": 0.2391203703703704,
+      "mean_high": 0.5349537037037037,
+      "share_high_pct": 27.77777777777778,
+      "share_low_pct": 44.44444444444444,
+      "rank": 2
+    },
+    {
+      "occ_code": "15-2031",
+      "occ_title": "Operations Research Analysts",
+      "n_tasks": 17,
+      "mean_base": 0.425,
+      "mean_low": 0.23970588235294119,
+      "mean_high": 0.5102941176470588,
+      "share_high_pct": 35.294117647058826,
+      "share_low_pct": 47.05882352941176,
+      "rank": 3
+    },
+    {
+      "occ_code": "15-1212",
+      "occ_title": "Information Security Analysts",
+      "n_tasks": 11,
+      "mean_base": 0.4227272727272728,
+      "mean_low": 0.2568181818181818,
+      "mean_high": 0.5284090909090909,
+      "share_high_pct": 27.27272727272727,
+      "share_low_pct": 45.45454545454545,
+      "rank": 4
+    },
+    {
+      "occ_code": "15-1253",
+      "occ_title": "Software Quality Assurance Analysts and Testers",
+      "n_tasks": 30,
+      "mean_base": 0.38916666666666677,
+      "mean_low": 0.2570833333333334,
+      "mean_high": 0.4545833333333333,
+      "share_high_pct": 20.0,
+      "share_low_pct": 46.666666666666664,
+      "rank": 5
+    },
+    {
+      "occ_code": "15-2021",
+      "occ_title": "Mathematicians",
+      "n_tasks": 12,
+      "mean_base": 0.38333333333333336,
+      "mean_low": 0.20625000000000002,
+      "mean_high": 0.4729166666666667,
+      "share_high_pct": 25.0,
+      "share_low_pct": 50.0,
+      "rank": 6
+    },
+    {
+      "occ_code": "15-1252",
+      "occ_title": "Software Developers",
+      "n_tasks": 17,
+      "mean_base": 0.3632352941176471,
+      "mean_low": 0.22058823529411764,
+      "mean_high": 0.42426470588235293,
+      "share_high_pct": 17.647058823529413,
+      "share_low_pct": 47.05882352941176,
+      "rank": 7
+    },
+    {
+      "occ_code": "15-1211",
+      "occ_title": "Computer Systems Analysts",
+      "n_tasks": 39,
+      "mean_base": 0.3384615384615385,
+      "mean_low": 0.1842948717948718,
+      "mean_high": 0.41282051282051274,
+      "share_high_pct": 23.076923076923077,
+      "share_low_pct": 53.84615384615385,
+      "rank": 8
+    },
+    {
+      "occ_code": "15-1221",
+      "occ_title": "Computer and Information Research Scientists",
+      "n_tasks": 15,
+      "mean_base": 0.335,
+      "mean_low": 0.18583333333333332,
+      "mean_high": 0.4075,
+      "share_high_pct": 20.0,
+      "share_low_pct": 53.333333333333336,
+      "rank": 9
+    },
+    {
+      "occ_code": "15-1255",
+      "occ_title": "Web and Digital Interface Designers",
+      "n_tasks": 54,
+      "mean_base": 0.2162037037037037,
+      "mean_low": 0.12152777777777779,
+      "mean_high": 0.2655092592592592,
+      "share_high_pct": 5.555555555555555,
+      "share_low_pct": 68.51851851851852,
+      "rank": 10
+    },
+    {
+      "occ_code": "15-2011",
+      "occ_title": "Actuaries",
+      "n_tasks": 15,
+      "mean_base": 0.20833333333333334,
+      "mean_low": 0.13583333333333333,
+      "mean_high": 0.23333333333333334,
+      "share_high_pct": 20.0,
+      "share_low_pct": 80.0,
+      "rank": 11
+    }
+  ],
+  "methodology": "Rule-based lexical baseline (same scoring as ai_exposure.py) applied across peer tech/quant occupations from O*NET Task Statements."
+}

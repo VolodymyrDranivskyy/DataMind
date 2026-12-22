@@ -1,0 +1,20 @@
+{
+  "source_file": "C:\\Users\\User\\Desktop\\DataMind\\data\\raw\\onet\\Task Statements.xlsx",
+  "source_sha256": "8D713EA9295923A9A391A70AC5327BA32FB122DFECD82AD5A8E50A37CEA2FA99",
+  "peer_soc_codes": {
+    "15-2051": "Data Scientists",
+    "15-2041": "Statisticians",
+    "15-2031": "Operations Research Analysts",
+    "15-2021": "Mathematicians",
+    "15-2011": "Actuaries",
+    "15-1252": "Software Developers",
+    "15-1211": "Computer Systems Analysts",
+    "15-1212": "Information Security Analysts",
+    "15-1221": "Computer and Information Research Scientists",
+    "15-1253": "Software Quality Assurance Analysts and Testers",
+    "15-1255": "Web and Digital Interface Designers"
+  },
+  "rows_extracted": 308,
+  "processed_at": "2026-12-22T17:06:37",
+  "staging_file": "C:\\Users\\User\\Desktop\\DataMind\\data\\staging\\onet_tasks_peers.csv"
+}

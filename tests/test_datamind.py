@@ -189,3 +189,34 @@ def test_db_onet_table():
     ).fetchone()[0]
     assert bad == 0
     conn.close()
+# ---------- Peer AI Exposure tests (v2.1) ----------
+
+ONET_PEERS_CSV = ROOT / "data" / "analytics" / "onet_exposure_peers.csv"
+
+
+@pytest.mark.skipif(not ONET_PEERS_CSV.exists(), reason="O*NET peers CSV not built")
+def test_onet_peers_exposure_invariants():
+    df = pd.read_csv(ONET_PEERS_CSV)
+    assert len(df) >= 200
+    occs = df["occ_code"].dropna().unique()
+    assert "15-2051" in occs
+    assert len(occs) >= 8
+    for col in ["exposure_low", "exposure_base", "exposure_high"]:
+        assert df[col].between(0.0, 1.0).all()
+    assert (df["exposure_low"] <= df["exposure_base"] + 1e-9).all()
+    assert (df["exposure_base"] <= df["exposure_high"] + 1e-9).all()
+    assert df["task_uid"].is_unique
+
+
+@pytest.mark.skipif(not DB_PATH.exists(), reason="SQLite DB not built")
+def test_db_onet_peers_table():
+    conn = sqlite3.connect(DB_PATH)
+    tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if "onet_task_peers" not in tables:
+        conn.close()
+        pytest.skip("onet_task_peers table not yet loaded")
+    cnt = conn.execute("SELECT COUNT(*) FROM onet_task_peers").fetchone()[0]
+    assert cnt >= 200
+    n_occs = conn.execute("SELECT COUNT(DISTINCT occ_code) FROM onet_task_peers").fetchone()[0]
+    assert n_occs >= 8
+    conn.close()

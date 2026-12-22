@@ -121,3 +121,21 @@ CREATE TABLE IF NOT EXISTS onet_task (
     exposure_high        REAL,
     exposure_category    TEXT
 );
+
+-- 11. O*NET AI Task Exposure — Peer occupations benchmark (v2.1)
+CREATE TABLE IF NOT EXISTS onet_task_peers (
+    task_uid             TEXT PRIMARY KEY,   -- "occ_code:task_id"
+    occ_code             TEXT NOT NULL,
+    occ_title            TEXT NOT NULL,
+    task_id              TEXT NOT NULL,
+    task_text            TEXT NOT NULL,
+    task_type            TEXT,
+    digital_score        REAL,
+    routine_score        REAL,
+    cognitive_score      REAL,
+    human_score          REAL,
+    exposure_low         REAL,
+    exposure_base        REAL,
+    exposure_high        REAL,
+    exposure_category    TEXT
+);

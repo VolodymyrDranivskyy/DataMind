@@ -535,6 +535,46 @@ with tab_onet:
             .astype(int)
         )
         st.bar_chart(dist)
+        st.divider()
+        st.markdown("### Peer Professions Benchmark")
+        st.caption(
+            "Same rule-based exposure scoring applied to related tech/quant occupations from O*NET. "
+            "Rank 1 = highest mean base exposure."
+        )
+        conn2 = get_conn()
+        try:
+            peers_df = pd.read_sql_query(
+                """
+                SELECT
+                    occ_code,
+                    occ_title,
+                    COUNT(*) AS n_tasks,
+                    ROUND(AVG(exposure_base), 3) AS mean_base,
+                    ROUND(AVG(exposure_low), 3) AS mean_low,
+                    ROUND(AVG(exposure_high), 3) AS mean_high,
+                    ROUND(AVG(CASE WHEN exposure_category = 'high' THEN 1.0 ELSE 0.0 END) * 100, 1) AS share_high_pct
+                FROM onet_task_peers
+                GROUP BY occ_code, occ_title
+                ORDER BY mean_base DESC
+                """,
+                conn2,
+            )
+        except Exception:
+            peers_df = pd.DataFrame()
+        conn2.close()
+
+        if peers_df.empty:
+            st.info("No peer benchmark data loaded. Run parse_onet_peers.py + ai_exposure_peers.py.")
+        else:
+            peers_df.insert(0, "rank", range(1, len(peers_df) + 1))
+            st.bar_chart(peers_df, x="occ_title", y="mean_base", sort="-mean_base")
+            st.dataframe(
+                peers_df[
+                    ["rank", "occ_code", "occ_title", "n_tasks", "mean_base",
+                     "mean_low", "mean_high", "share_high_pct"]
+                ],
+                width="stretch",
+            )
 
 with tab_dq:
     st.subheader("Data Quality & Lineage")

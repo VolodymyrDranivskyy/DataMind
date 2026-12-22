@@ -65,3 +65,22 @@
 - Results: mean base exposure 0.436; categories low=24, medium=15, high=15.
 - Test-Retest Reliability: machine_learning/reliability.py (30-task sample, Spearman rho + approx ICC(2,1)).
 - Disclaimer: experimental proxy inspired by Felten et al. (2021) / Eloundou et al. (2023); not a prediction of job disappearance.
+
+## 10. Peer Professions AI Exposure Benchmark (v2.1)
+
+- Source: same O*NET Task Statements file, extended to 11 peer tech/quant SOC codes.
+- Ranked by mean base exposure (highest first):
+  1. Statisticians (15-2041) — 0.510 (44 tasks)
+  2. Data Scientists (15-2051) — 0.436 (54 tasks)
+  3. Operations Research Analysts (15-2031) — 0.425 (17)
+  4. Information Security Analysts (15-1212) — 0.423 (11)
+  5. Software QA Analysts and Testers (15-1253) — 0.389 (30)
+  6. Mathematicians (15-2021) — 0.383 (12)
+  7. Software Developers (15-1252) — 0.363 (17)
+  8. Computer Systems Analysts (15-1211) — 0.338 (39)
+  9. Computer and Information Research Scientists (15-1221) — 0.335 (15)
+  10. Web and Digital Interface Designers (15-1255) — 0.216 (54)
+  11. Actuaries (15-2011) — 0.208 (15)
+- Same rule-based scoring (digital/routine/cognitive/human + 3-scenario sensitivity) applied per task.
+- Composite primary key task_uid = occ_code:task_id for global uniqueness.
+- Stored in SQLite table onet_task_peers; shown in Streamlit AI Task Exposure tab as bar chart + ranked table.

@@ -10,6 +10,7 @@ STAGING_CSV = ROOT / "data" / "staging" / "ds_state_trends.csv"
 CPI_CSV = ROOT / "data" / "staging" / "cpi_annual.csv"
 META_JSON = ROOT / "data" / "staging" / "ds_state_trends_meta.json"
 ONET_EXPOSURE_CSV = ROOT / "data" / "analytics" / "onet_exposure.csv"
+ONET_PEERS_CSV = ROOT / "data" / "analytics" / "onet_exposure_peers.csv"
 
 BASE_YEAR = 2025
 OCC_CODE = "15-2051"
@@ -79,7 +80,9 @@ def main() -> None:
     raw_files_meta = meta.get("raw_files", {})
 
     all_years = sorted(
-        set(df["year"].dropna().astype(int)).union(set(cpi_df["year"].dropna().astype(int)))
+        set(df["year"].dropna().astype(int)).union(
+            set(cpi_df["year"].dropna().astype(int))
+        )
     )
     for y in all_years:
         conn.execute(
@@ -178,7 +181,10 @@ def main() -> None:
                 status = "ok" if pd.notna(val) else "suppressed"
 
             estimate = None if pd.isna(val) else float(val)
-            raw_marker = "**" if status == "suppressed" else ("#" if status == "top_coded" else None)
+            raw_marker = (
+                "**" if status == "suppressed"
+                else ("#" if status == "top_coded" else None)
+            )
 
             conn.execute(
                 """
@@ -211,7 +217,7 @@ def main() -> None:
             (yr, float(crow["cpi_value"])),
         )
 
-    # --- O*NET AI Task Exposure ---
+    # --- O*NET AI Task Exposure (Data Scientists only, v2.0) ---
     onet_loaded = 0
     if ONET_EXPOSURE_CSV.exists():
         onet_df = pd.read_csv(ONET_EXPOSURE_CSV)
@@ -253,6 +259,52 @@ def main() -> None:
             )
             onet_loaded += 1
 
+    # --- O*NET AI Task Exposure: Peer occupations benchmark (v2.1) ---
+    onet_peers_loaded = 0
+    if ONET_PEERS_CSV.exists():
+        onet_peers_df = pd.read_csv(ONET_PEERS_CSV)
+        for _, r in onet_peers_df.iterrows():
+            conn.execute(
+                """
+                INSERT INTO onet_task_peers
+                    (task_uid, occ_code, occ_title, task_id, task_text, task_type,
+                     digital_score, routine_score, cognitive_score, human_score,
+                     exposure_low, exposure_base, exposure_high, exposure_category)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (task_uid) DO UPDATE SET
+                    occ_code = excluded.occ_code,
+                    occ_title = excluded.occ_title,
+                    task_id = excluded.task_id,
+                    task_text = excluded.task_text,
+                    task_type = excluded.task_type,
+                    digital_score = excluded.digital_score,
+                    routine_score = excluded.routine_score,
+                    cognitive_score = excluded.cognitive_score,
+                    human_score = excluded.human_score,
+                    exposure_low = excluded.exposure_low,
+                    exposure_base = excluded.exposure_base,
+                    exposure_high = excluded.exposure_high,
+                    exposure_category = excluded.exposure_category
+                """,
+                (
+                    str(r["task_uid"]),
+                    str(r["occ_code"]),
+                    str(r["occ_title"]),
+                    str(r["task_id"]),
+                    str(r["task_text"]),
+                    str(r.get("task_type", "")),
+                    float(r.get("digital_score", 0.0)),
+                    float(r.get("routine_score", 0.0)),
+                    float(r.get("cognitive_score", 0.0)),
+                    float(r.get("human_score", 0.0)),
+                    float(r.get("exposure_low", 0.0)),
+                    float(r.get("exposure_base", 0.0)),
+                    float(r.get("exposure_high", 0.0)),
+                    str(r.get("exposure_category", "low")),
+                ),
+            )
+            onet_peers_loaded += 1
+
     conn.execute(
         """
         INSERT INTO data_lineage (source_id, transformation, rows_affected, notes)
@@ -260,8 +312,8 @@ def main() -> None:
         """,
         (
             cpi_source_id,
-            sal_rows_inserted + emp_rows_inserted + onet_loaded,
-            "Staging CSV -> Star Schema (with crosswalk and O*NET exposure)",
+            sal_rows_inserted + emp_rows_inserted + onet_loaded + onet_peers_loaded,
+            "Staging CSV -> Star Schema (with crosswalk, O*NET exposure and peer benchmark)",
         ),
     )
 
@@ -306,7 +358,8 @@ def main() -> None:
     for tbl in [
         "dim_occupation", "dim_geography", "dim_date", "dim_source",
         "occupation_crosswalk",
-        "fact_salary", "fact_employment", "fact_cpi", "onet_task", "data_lineage",
+        "fact_salary", "fact_employment", "fact_cpi",
+        "onet_task", "onet_task_peers", "data_lineage",
     ]:
         cnt = conn.execute(f"SELECT COUNT(*) FROM {tbl}").fetchone()[0]
         print(f"{tbl:22}: {cnt}", flush=True)
