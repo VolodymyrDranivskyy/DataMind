@@ -21,3 +21,4 @@ data/analytics/*
 !data/analytics/onet_exposure_summary.json
 .DS_Store
 *.db
+!data/analytics/onet_manual_review_sample.csv

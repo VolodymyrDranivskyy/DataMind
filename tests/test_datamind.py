@@ -153,3 +153,39 @@ def test_ets_metrics_and_forecast():
 
     wape = exact["walk_forward"]["ets_metrics"]["WAPE_pct"]
     assert 0 < wape < 20.0
+
+# ---------- O*NET AI Task Exposure tests (v2) ----------
+
+ONET_EXPOSURE_CSV = ROOT / "data" / "analytics" / "onet_exposure.csv"
+
+
+@pytest.mark.skipif(not ONET_EXPOSURE_CSV.exists(), reason="O*NET exposure CSV not built")
+def test_onet_exposure_invariants():
+    df = pd.read_csv(ONET_EXPOSURE_CSV)
+    assert len(df) >= 40, "Expected ~50 O*NET tasks for Data Scientists"
+
+    for col in ["exposure_low", "exposure_base", "exposure_high"]:
+        assert col in df.columns
+        assert df[col].between(0.0, 1.0).all(), f"{col} must be in [0, 1]"
+
+    assert (df["exposure_low"] <= df["exposure_base"] + 1e-9).all()
+    assert (df["exposure_base"] <= df["exposure_high"] + 1e-9).all()
+    assert set(df["exposure_category"].dropna().unique()).issubset({"low", "medium", "high"})
+
+
+@pytest.mark.skipif(not DB_PATH.exists(), reason="SQLite DB not built")
+def test_db_onet_table():
+    conn = sqlite3.connect(DB_PATH)
+    tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if "onet_task" not in tables:
+        conn.close()
+        pytest.skip("onet_task table not yet loaded")
+
+    cnt = conn.execute("SELECT COUNT(*) FROM onet_task").fetchone()[0]
+    assert cnt >= 40
+
+    bad = conn.execute(
+        "SELECT COUNT(*) FROM onet_task WHERE exposure_base < 0 OR exposure_base > 1"
+    ).fetchone()[0]
+    assert bad == 0
+    conn.close()

@@ -52,3 +52,16 @@
 
 ## 8. Tests
 - `tests/test_datamind.py` (pytest): unit tests for status parsing and real wage formula; integration tests for staging crosswalk flags, DB constraints, grain uniqueness, temporal join, and ML artifact sanity.
+## 9. O*NET AI Task Exposure (Experimental Proxy)
+
+- Source: O*NET Task Statements for 15-2051 (54 tasks: 51 Core, 3 Supplemental).
+- Unit of analysis: task (not occupation).
+- Dimensions: digital, routine, cognitive, human (rule-based lexical baseline).
+- Sensitivity Analysis (3 weight scenarios):
+  - Optimistic (high exposure): digital 0.50, routine 0.25, cognitive 0.30, human -0.10
+  - Base: digital 0.40, routine 0.20, cognitive 0.30, human -0.20
+  - Pessimistic (low exposure): digital 0.25, routine 0.15, cognitive 0.20, human -0.35
+- Scaling x1.25, clipped to [0, 1].
+- Results: mean base exposure 0.436; categories low=24, medium=15, high=15.
+- Test-Retest Reliability: machine_learning/reliability.py (30-task sample, Spearman rho + approx ICC(2,1)).
+- Disclaimer: experimental proxy inspired by Felten et al. (2021) / Eloundou et al. (2023); not a prediction of job disappearance.
