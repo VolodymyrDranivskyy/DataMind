@@ -4,7 +4,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-st.set_page_config(page_title="DataMind — Data Scientists (SQLite + ML)", layout="wide")
+st.set_page_config(page_title="DataMind — Data Scientists (SQLite + ML + AI Exposure)", layout="wide")
 
 ROOT = Path(__file__).resolve().parents[1]
 DB_PATH = ROOT / "database" / "datamind.db"
@@ -19,18 +19,35 @@ def get_conn() -> sqlite3.Connection:
 
 
 def ensure_db() -> None:
-    """Build SQLite DB from committed staging CSVs if it doesn't exist (cloud bootstrap)."""
-    if DB_PATH.exists():
+    """Build or migrate SQLite DB from committed staging CSVs if missing tables exist."""
+    need_load = not DB_PATH.exists()
+    if not need_load:
+        try:
+            conn = sqlite3.connect(DB_PATH)
+            tables = {
+                r[0]
+                for r in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()
+            }
+            conn.close()
+            if "onet_task" not in tables:
+                need_load = True
+        except Exception:
+            need_load = True
+
+    if not need_load:
         return
-    st.info(f"First run: building SQLite database at {DB_PATH} ...")
-    with st.spinner("Building SQLite database from staging CSVs..."):
+
+    st.info(f"Building/updating SQLite database at {DB_PATH} ...")
+    with st.spinner("Building/updating SQLite database from staging CSVs..."):
         try:
             import sys
             if str(ROOT) not in sys.path:
                 sys.path.insert(0, str(ROOT))
             from ingestion.load_to_db import main as load_main
             load_main()
-            st.success("SQLite database built successfully.")
+            st.success("SQLite database is ready.")
         except Exception as e:
             st.error(f"Failed to build SQLite DB from staging files: {e}")
             st.stop()
@@ -77,6 +94,17 @@ def load_dq() -> pd.DataFrame:
 
 
 @st.cache_data(ttl=3600)
+def load_onet() -> pd.DataFrame:
+    conn = get_conn()
+    try:
+        df = pd.read_sql_query("SELECT * FROM onet_task ORDER BY exposure_base DESC", conn)
+    except Exception:
+        df = pd.DataFrame()
+    conn.close()
+    return df
+
+
+@st.cache_data(ttl=3600)
 def load_meta() -> dict:
     p = ROOT / "data" / "staging" / "ds_state_trends_meta.json"
     return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
@@ -107,6 +135,7 @@ include_broader = st.sidebar.checkbox(
 sal = load_salary_view(include_broader)
 emp = load_employment()
 dq = load_dq()
+onet = load_onet()
 meta = load_meta()
 ets_df, ets_meta, ridge_meta, ridge_df = load_ml_artifacts()
 
@@ -137,8 +166,15 @@ if not last_df.empty:
 
 st.divider()
 
-tab_trend, tab_compare, tab_sql, tab_ml, tab_dq = st.tabs(
-    ["Trend & Overview", "State Comparison", "SQL Analytics", "Forecast & ML", "Data Quality"]
+tab_trend, tab_compare, tab_sql, tab_ml, tab_onet, tab_dq = st.tabs(
+    [
+        "Trend & Overview",
+        "State Comparison",
+        "SQL Analytics",
+        "Forecast & ML",
+        "AI Task Exposure",
+        "Data Quality",
+    ]
 )
 
 with tab_trend:
@@ -262,6 +298,48 @@ with tab_ml:
         )
     else:
         st.info("Run `python machine_learning/panel_ridge.py` to generate panel forecast artifacts.")
+
+with tab_onet:
+    st.subheader("AI Task Exposure (O*NET Tasks, experimental proxy)")
+    st.caption(
+        "Rule-based lexical baseline inspired by Felten et al. (2021) / Eloundou et al. (2023). "
+        "This is an experimental proxy, NOT a prediction of job disappearance."
+    )
+
+    if onet.empty:
+        st.info("No O*NET exposure data loaded. Run ingestion/parse_onet.py and machine_learning/ai_exposure.py.")
+    else:
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Tasks analyzed", len(onet))
+        c2.metric("Mean base exposure", f"{onet['exposure_base'].mean():.2f}")
+        c3.metric("High exposure tasks (base ≥ 0.60)", int((onet["exposure_base"] >= 0.60).sum()))
+
+        st.markdown("**Top 15 most exposed tasks (base score with low–high sensitivity range)**")
+        top_onet = onet.head(15).copy()
+        top_onet["range"] = top_onet.apply(
+            lambda r: f"{r['exposure_low']:.2f} – {r['exposure_high']:.2f}", axis=1
+        )
+        st.dataframe(
+            top_onet[["task_id", "task_type", "task_text", "exposure_base", "range", "exposure_category"]],
+            width="stretch",
+        )
+
+        st.markdown("**Top 10 least exposed tasks**")
+        low_onet = onet.sort_values("exposure_base", ascending=True).head(10)
+        st.dataframe(
+            low_onet[["task_id", "task_text", "exposure_base", "exposure_category"]],
+            width="stretch",
+        )
+
+        st.markdown("**Exposure distribution (base)**")
+        dist = (
+            onet["exposure_category"]
+            .value_counts()
+            .reindex(["low", "medium", "high"])
+            .fillna(0)
+            .astype(int)
+        )
+        st.bar_chart(dist)
 
 with tab_dq:
     st.subheader("Data Quality & Lineage")
