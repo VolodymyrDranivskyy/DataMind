@@ -2,6 +2,7 @@ import json
 import sqlite3
 from pathlib import Path
 import pandas as pd
+import altair as alt
 import streamlit as st
 
 st.set_page_config(
@@ -25,11 +26,30 @@ REQUIRED_TABLES = {
     "fact_salary",
     "fact_employment",
     "fact_cpi",
-    "fact_education", 
+    "fact_education",
     "data_lineage",
     "onet_task",
+    "onet_task_peers",
     "v_real_salary_by_state",
 }
+
+
+def style_chart(chart):
+    """Apply a clean, minimal Altair theme (light grid, no heavy borders)."""
+    return (
+        chart.configure_view(strokeWidth=0)
+        .configure_axis(
+            grid=True,
+            gridColor="#eaecef",
+            gridOpacity=0.7,
+            domain=False,
+            tickColor="#cccccc",
+            labelColor="#333333",
+            titleColor="#333333",
+            titleFontWeight="normal",
+        )
+        .properties(background="#ffffff")
+    )
 
 
 def get_conn() -> sqlite3.Connection:
@@ -39,7 +59,6 @@ def get_conn() -> sqlite3.Connection:
 
 
 def db_signature() -> tuple[int, int]:
-    """Return (mtime_ns, size) to use as a cache key for DB-dependent loaders."""
     if not DB_PATH.exists():
         return (0, 0)
     stat = DB_PATH.stat()
@@ -47,14 +66,7 @@ def db_signature() -> tuple[int, int]:
 
 
 def ensure_db() -> None:
-    """
-    Build or migrate SQLite DB from committed staging/analytics CSVs if:
-    - DB file does not exist
-    - required tables/views are missing
-    - onet_task row count mismatches committed onet_exposure.csv
-    """
     need_load = False
-
     if not DB_PATH.exists():
         need_load = True
     else:
@@ -70,14 +82,11 @@ def ensure_db() -> None:
             if missing:
                 need_load = True
             else:
-                # Check O*NET task count against committed CSV (if CSV exists)
                 onet_csv = ANALYTICS_DIR / "onet_exposure.csv"
                 expected_onet = len(pd.read_csv(onet_csv)) if onet_csv.exists() else 0
                 actual_onet = conn.execute("SELECT COUNT(*) FROM onet_task").fetchone()[0]
                 if expected_onet > 0 and actual_onet != expected_onet:
                     need_load = True
-
-                # Basic sanity: fact_salary must not be empty
                 actual_salary = conn.execute("SELECT COUNT(*) FROM fact_salary").fetchone()[0]
                 if actual_salary == 0:
                     need_load = True
@@ -96,7 +105,6 @@ def ensure_db() -> None:
                 sys.path.insert(0, str(ROOT))
             from ingestion.load_to_db import main as load_main
             load_main()
-            # Clear all cached data after DB rebuild
             st.cache_data.clear()
             st.success("SQLite database is ready.")
         except Exception as e:
@@ -104,10 +112,7 @@ def ensure_db() -> None:
             st.stop()
 
 
-# Ensure DB is ready BEFORE calling any cached loaders
 ensure_db()
-
-# Capture DB signature after ensure_db so cache keys reflect current DB
 DB_SIG = db_signature()
 
 
@@ -115,9 +120,7 @@ DB_SIG = db_signature()
 def load_salary_view(include_broader: bool, db_sig: tuple) -> pd.DataFrame:
     conn = get_conn()
     where = "1=1" if include_broader else "mapping_method = 'exact'"
-    df = pd.read_sql_query(
-        f"SELECT * FROM v_real_salary_by_state WHERE {where}", conn
-    )
+    df = pd.read_sql_query(f"SELECT * FROM v_real_salary_by_state WHERE {where}", conn)
     conn.close()
     return df
 
@@ -154,16 +157,14 @@ def load_dq(db_sig: tuple) -> pd.DataFrame:
 
 
 def load_onet(db_sig: tuple) -> pd.DataFrame:
-    """Small query (~54 rows): read directly, no stale cache risk."""
     conn = get_conn()
     try:
-        df = pd.read_sql_query(
-            "SELECT * FROM onet_task ORDER BY exposure_base DESC", conn
-        )
+        df = pd.read_sql_query("SELECT * FROM onet_task ORDER BY exposure_base DESC", conn)
     except Exception:
         df = pd.DataFrame()
     conn.close()
     return df
+
 
 @st.cache_data(ttl=3600)
 def load_education(db_sig: tuple) -> pd.DataFrame:
@@ -196,7 +197,6 @@ def load_education(db_sig: tuple) -> pd.DataFrame:
     return df
 
 
-
 @st.cache_data(ttl=3600)
 def load_meta() -> dict:
     p = STAGING_DIR / "ds_state_trends_meta.json"
@@ -211,19 +211,9 @@ def load_ml_artifacts():
     ridge_fc = ANALYTICS_DIR / "panel_forecast_2026.csv"
 
     ets_df = pd.read_csv(ets_csv) if ets_csv.exists() else pd.DataFrame()
-    ets_meta = (
-        json.loads(ets_json.read_text(encoding="utf-8")) if ets_json.exists() else {}
-    )
-    ridge_meta = (
-        json.loads(ridge_json.read_text(encoding="utf-8"))
-        if ridge_json.exists()
-        else {}
-    )
-    ridge_df = (
-        pd.read_csv(ridge_fc, dtype={"state_code": str})
-        if ridge_fc.exists()
-        else pd.DataFrame()
-    )
+    ets_meta = json.loads(ets_json.read_text(encoding="utf-8")) if ets_json.exists() else {}
+    ridge_meta = json.loads(ridge_json.read_text(encoding="utf-8")) if ridge_json.exists() else {}
+    ridge_df = pd.read_csv(ridge_fc, dtype={"state_code": str}) if ridge_fc.exists() else pd.DataFrame()
     return ets_df, ets_meta, ridge_meta, ridge_df
 
 
@@ -236,21 +226,13 @@ include_broader = st.sidebar.checkbox(
 sal = load_salary_view(include_broader, DB_SIG)
 emp = load_employment(DB_SIG)
 dq = load_dq(DB_SIG)
-edu = load_education(DB_SIG)
 onet = load_onet(DB_SIG)
+edu = load_education(DB_SIG)
 meta = load_meta()
 ets_df, ets_meta, ridge_meta, ridge_df = load_ml_artifacts()
 
-sal_med = (
-    sal[sal["measure"] == "a_median"]
-    .dropna(subset=[f"real_estimate_{BASE_YEAR}"])
-    .copy()
-)
-sal_mean = (
-    sal[sal["measure"] == "a_mean"]
-    .dropna(subset=[f"real_estimate_{BASE_YEAR}"])
-    .copy()
-)
+sal_med = sal[sal["measure"] == "a_median"].dropna(subset=[f"real_estimate_{BASE_YEAR}"]).copy()
+sal_mean = sal[sal["measure"] == "a_mean"].dropna(subset=[f"real_estimate_{BASE_YEAR}"]).copy()
 
 years = sorted(sal_med["year"].unique().tolist())
 last_year = max(years)
@@ -267,9 +249,7 @@ c1.metric("Data Years", f"{min(years)}–{last_year}")
 c2.metric(f"States + DC ({last_year})", last_df["state_code"].nunique())
 c3.metric("Suppressed cells (all years)", int(dq["suppressed_rows"].sum()))
 if not last_df.empty:
-    top_row = last_df.sort_values(
-        f"real_estimate_{BASE_YEAR}", ascending=False
-    ).iloc[0]
+    top_row = last_df.sort_values(f"real_estimate_{BASE_YEAR}", ascending=False).iloc[0]
     c4.metric(
         f"Max Real Median ({last_year})",
         f"${top_row[f'real_estimate_{BASE_YEAR}']:,.0f}",
@@ -290,15 +270,12 @@ tab_trend, tab_compare, tab_sql, tab_ml, tab_onet, tab_edu, tab_dq = st.tabs(
     ]
 )
 
+# ---------------- Trend & Overview ----------------
 with tab_trend:
     st.subheader("Wage Dynamics Over Time")
     ALL_STATES = "All states (employment-weighted proxy)"
-    state_options = [ALL_STATES] + sorted(
-        sal_med["area_title"].dropna().unique().tolist()
-    )
-    selected_state = st.selectbox(
-        "Select state or aggregate", state_options, index=0
-    )
+    state_options = [ALL_STATES] + sorted(sal_med["area_title"].dropna().unique().tolist())
+    selected_state = st.selectbox("Select state or aggregate", state_options, index=0)
 
     if selected_state == ALL_STATES:
         merged = sal_med.merge(
@@ -319,11 +296,11 @@ with tab_trend:
             )
             .reset_index()
         )
-        trend["Real Median (proxy)"] = trend["sum_real"] / trend["sum_w"]
-        trend["Nominal Median (proxy)"] = trend["sum_nom"] / trend["sum_w"]
-        plot_col = "Real Median (proxy)"
+        trend["Real Median"] = trend["sum_real"] / trend["sum_w"]
+        trend["Nominal Median"] = trend["sum_nom"] / trend["sum_w"]
         st.caption(
-            "Employment-weighted proxy across states (may differ from official BLS national estimate)."
+            "Employment-weighted proxy across states "
+            "(may differ from official BLS national estimate)."
         )
     else:
         trend = (
@@ -333,13 +310,65 @@ with tab_trend:
         )
         trend["Real Median"] = trend[f"real_estimate_{BASE_YEAR}"]
         trend["Nominal Median"] = trend["nominal_estimate"]
-        plot_col = "Real Median"
         st.caption(f"State: {selected_state}")
 
-    st.line_chart(trend.set_index("year")[[plot_col]])
+    long_df = trend[["year", "Real Median", "Nominal Median"]].melt(
+        id_vars="year", var_name="Series", value_name="USD"
+    )
+
+    line_chart = (
+        alt.Chart(long_df)
+        .mark_line(point=True, strokeWidth=2.5)
+        .encode(
+            x=alt.X("year:O", title="Year"),
+            y=alt.Y("USD:Q", title="Median wage, USD"),
+            color=alt.Color(
+                "Series:N",
+                title="Series",
+                scale=alt.Scale(
+                    domain=["Real Median", "Nominal Median"],
+                    range=["#1f77b4", "#ff7f0e"],
+                ),
+            ),
+            tooltip=["year:O", "Series:N", alt.Tooltip("USD:Q", format=",.0f")],
+        )
+    )
+
+    real_only = long_df[long_df["Series"] == "Real Median"]
+    if not real_only.empty:
+        peak_idx = real_only["USD"].idxmax()
+        peak_year = str(int(real_only.loc[peak_idx, "year"]))
+        peak_val = float(real_only.loc[peak_idx, "USD"])
+        annot_df = pd.DataFrame([{
+            "year": peak_year,
+            "USD": peak_val,
+            "label": f"Peak real wage: ${peak_val:,.0f} ({peak_year})",
+        }])
+        annot_chart = (
+            alt.Chart(annot_df)
+            .mark_text(
+                align="left",
+                dx=10,
+                dy=-12,
+                fontSize=12,
+                fontWeight="bold",
+                color="#1f77b4",
+            )
+            .encode(x="year:O", y="USD:Q", text="label")
+        )
+        line_chart = line_chart + annot_chart
+
+    st.altair_chart(style_chart(line_chart).properties(height=360), width="stretch")
+    st.caption(
+        "Blue = inflation-adjusted (2025 USD). Orange = nominal. "
+        "The gap between the two lines is the effect of inflation over time."
+    )
+
     with st.expander("Show trend table"):
         st.dataframe(trend, width="stretch")
 
+
+# ---------------- State Comparison ----------------
 with tab_compare:
     st.subheader(f"State Comparison ({last_year})")
     metric_choice = st.radio(
@@ -354,8 +383,28 @@ with tab_compare:
     )
     max_n = max(10, int(last_df["area_title"].nunique()))
     top_n = st.slider("Show top N states", 10, max_n, min(20, max_n))
+
     chart_df = last_df.sort_values(sort_col, ascending=False).head(top_n)
-    st.bar_chart(chart_df, x="area_title", y=sort_col, sort=f"-{sort_col}")
+
+    bar = (
+        alt.Chart(chart_df)
+        .mark_bar(color="#1f77b4")
+        .encode(
+            y=alt.Y("area_title:N", sort="-x", title=None),
+            x=alt.X(
+                f"{sort_col}:Q",
+                title="USD (2025-adjusted)" if "real" in sort_col else "USD (nominal)",
+            ),
+            tooltip=[
+                alt.Tooltip("area_title:N"),
+                alt.Tooltip(f"{sort_col}:Q", format=",.0f"),
+                alt.Tooltip("value_status:N"),
+            ],
+        )
+    )
+    bar_height = min(max(280, 24 * top_n), 900)
+    st.altair_chart(style_chart(bar).properties(height=bar_height), width="stretch")
+
     with st.expander("Show state table"):
         cols = [
             "year",
@@ -373,8 +422,11 @@ with tab_compare:
             last_df.sort_values(sort_col, ascending=False)[cols], width="stretch"
         )
 
+
+# ---------------- SQL Analytics ----------------
 with tab_sql:
     st.subheader("SQL Analytics: Rank Dynamics, Mean–Median Gap, National Proxy")
+
     if not last_df.empty:
         merged_last = last_df.merge(
             emp[["year", "state_code", "employment"]],
@@ -392,13 +444,78 @@ with tab_sql:
                 "Employment-weighted national proxy (real median)",
                 f"${proxy:,.0f}",
             )
-        if not sal_mean.empty:
-            last_mean = (
-                sal_mean[sal_mean["year"] == last_year][
-                    ["state_code", "area_title", f"real_estimate_{BASE_YEAR}"]
-                ]
-                .rename(columns={f"real_estimate_{BASE_YEAR}": "real_mean"})
+
+        st.markdown("**Market structure: Employment vs Real Median wage (2025)**")
+        scatter_df = (
+            merged_last.dropna(subset=["employment"])
+            .query("employment > 0")
+            .copy()
+        )
+        if not scatter_df.empty:
+            scatter = (
+                alt.Chart(scatter_df)
+                .mark_circle(size=90, color="#1f77b4", opacity=0.7)
+                .encode(
+                    x=alt.X(
+                        "employment:Q",
+                        title="Employment (persons, log scale)",
+                        scale=alt.Scale(type="log"),
+                    ),
+                    y=alt.Y(
+                        f"real_estimate_{BASE_YEAR}:Q",
+                        title="Real Median wage, USD 2025-adjusted",
+                    ),
+                    tooltip=[
+                        alt.Tooltip("area_title:N"),
+                        alt.Tooltip("employment:Q", format=",.0f"),
+                        alt.Tooltip(f"real_estimate_{BASE_YEAR}:Q", format=",.0f"),
+                    ],
+                )
             )
+            top_for_label = scatter_df.sort_values(
+                f"real_estimate_{BASE_YEAR}", ascending=False
+            ).head(2)
+            label_df = top_for_label.assign(
+                label=top_for_label["area_title"].str.slice(0, 12)
+            )[["employment", f"real_estimate_{BASE_YEAR}", "label"]]
+            label_chart = (
+                alt.Chart(label_df)
+                .mark_text(align="left", dx=6, dy=-4, fontSize=11, color="#333333")
+                .encode(
+                    x="employment:Q",
+                    y=f"real_estimate_{BASE_YEAR}:Q",
+                    text="label",
+                )
+            )
+            st.altair_chart(
+                style_chart(scatter + label_chart).properties(height=360),
+                width="stretch",
+            )
+            st.caption(
+                "Each point = one state/DC. X is log-scaled because employment ranges from ~200 to ~39,000. "
+                "Top-right = large market with high pay; right-bottom = high employment, lower wage; "
+                "left-top = small-sample outliers."
+            )
+
+        st.markdown("**Distribution of state-level real median wages (2025)**")
+        hist = (
+            alt.Chart(last_df)
+            .mark_bar(color="#1f77b4", opacity=0.85)
+            .encode(
+                x=alt.X(
+                    f"real_estimate_{BASE_YEAR}:Q",
+                    bin=alt.Bin(maxbins=20),
+                    title="Real Median wage, USD 2025-adjusted",
+                ),
+                y=alt.Y("count()", title="Number of states"),
+            )
+        )
+        st.altair_chart(style_chart(hist).properties(height=280), width="stretch")
+
+        if not sal_mean.empty:
+            last_mean = sal_mean[sal_mean["year"] == last_year][
+                ["state_code", "area_title", f"real_estimate_{BASE_YEAR}"]
+            ].rename(columns={f"real_estimate_{BASE_YEAR}": "real_mean"})
             gap_df = (
                 last_df[["state_code", "area_title", f"real_estimate_{BASE_YEAR}"]]
                 .rename(columns={f"real_estimate_{BASE_YEAR}": "real_median"})
@@ -411,12 +528,12 @@ with tab_sql:
             )
             st.markdown("**Top 10 Mean–Median Gaps (2025)**")
             st.dataframe(
-                gap_df.sort_values("mean_minus_median_pct", ascending=False).head(
-                    10
-                ),
+                gap_df.sort_values("mean_minus_median_pct", ascending=False).head(10),
                 width="stretch",
             )
 
+
+# ---------------- Forecast & ML ----------------
 with tab_ml:
     st.subheader("Forecast & ML (Nominal Median, 2026)")
     st.caption(
@@ -433,19 +550,28 @@ with tab_ml:
         col_a, col_b, col_c = st.columns([1, 1.4, 1])
         if fc_rows:
             fc0 = fc_rows[0]
-            col_a.metric("ETS Forecast 2026 (nominal proxy)", f"${fc0['forecast_nominal_median']:,.0f}")
+            col_a.metric(
+                "ETS Forecast 2026 (nominal proxy)",
+                f"${fc0['forecast_nominal_median']:,.0f}",
+            )
             col_b.metric(
                 "95% Prediction Interval (2026)",
                 f"${fc0['pi_low_95']/1000:.1f}k – ${fc0['pi_high_95']/1000:.1f}k",
             )
-        col_c.metric("ETS WAPE (exact, walk-forward)", f"{ets_m.get('WAPE_pct', float('nan')):.2f}%")
+        col_c.metric(
+            "ETS WAPE (exact, walk-forward)",
+            f"{ets_m.get('WAPE_pct', float('nan')):.2f}%",
+        )
 
-        st.markdown("**National proxy: actuals (2021–2025) + ETS forecast (2026) with 95% prediction interval**")
-        import altair as alt
+        st.markdown(
+            "**National proxy: actuals (2021–2025) + ETS forecast (2026) with 95% prediction interval**"
+        )
 
         hist = ets_df[ets_df["type"] == "actual"][["year", "value"]].copy()
         hist["type"] = "actual"
-        fc_only = ets_df[ets_df["type"] == "forecast"][["year", "value", "pi_low_95", "pi_high_95"]].copy()
+        fc_only = ets_df[ets_df["type"] == "forecast"][
+            ["year", "value", "pi_low_95", "pi_high_95"]
+        ].copy()
         fc_only["type"] = "forecast"
 
         plot_df = pd.concat([hist, fc_only], ignore_index=True).sort_values("year")
@@ -475,18 +601,23 @@ with tab_ml:
         )
         lines_chart = (
             alt.Chart(plot_df)
-            .mark_line(point=True)
+            .mark_line(point=True, strokeWidth=2.5)
             .encode(
                 x=alt.X("year:O", title="Year"),
                 y=alt.Y("value:Q", title="Nominal proxy median (USD)"),
                 color=alt.Color(
                     "type:N",
                     title="Series",
-                    scale=alt.Scale(domain=["actual", "forecast"], range=["#1f77b4", "#ff7f0e"]),
+                    scale=alt.Scale(
+                        domain=["actual", "forecast"], range=["#1f77b4", "#ff7f0e"]
+                    ),
                 ),
             )
         )
-        st.altair_chart((band + lines_chart).properties(height=360), width="stretch")
+        st.altair_chart(
+            style_chart(band + lines_chart).properties(height=360),
+            width="stretch",
+        )
         st.caption(
             "Shaded band = 95% prediction interval for the 2026 ETS forecast "
             "(walk-forward RMSE-based with t-multiplier for short series; t_crit=3.18, df≈3)."
@@ -514,7 +645,13 @@ with tab_ml:
         st.dataframe(r_df, width="stretch")
 
         st.markdown("**Top 10 states — Ridge nominal forecast 2026**")
-        show_cols = ["state_code", "area_title", "nominal_2025", "forecast_nominal_2026", "implied_yoy_pct"]
+        show_cols = [
+            "state_code",
+            "area_title",
+            "nominal_2025",
+            "forecast_nominal_2026",
+            "implied_yoy_pct",
+        ]
         show_cols = [c for c in show_cols if c in ridge_df.columns]
         st.dataframe(ridge_df[show_cols].head(10), width="stretch")
 
@@ -523,9 +660,12 @@ with tab_ml:
             "because aggregation smooths idiosyncratic state shocks and small-sample volatility."
         )
     else:
-        st.info("Run `python machine_learning/panel_ridge.py` to generate panel forecast artifacts.")
+        st.info(
+            "Run `python machine_learning/panel_ridge.py` to generate panel forecast artifacts."
+        )
 
 
+# ---------------- AI Task Exposure ----------------
 with tab_onet:
     st.subheader("AI Task Exposure (O*NET Tasks, experimental proxy)")
     st.caption(
@@ -571,9 +711,7 @@ with tab_onet:
         st.markdown("**Top 10 least exposed tasks**")
         low_onet = onet.sort_values("exposure_base", ascending=True).head(10)
         st.dataframe(
-            low_onet[
-                ["task_id", "task_text", "exposure_base", "exposure_category"]
-            ],
+            low_onet[["task_id", "task_text", "exposure_base", "exposure_category"]],
             width="stretch",
         )
 
@@ -584,8 +722,33 @@ with tab_onet:
             .reindex(["low", "medium", "high"])
             .fillna(0)
             .astype(int)
+            .reset_index()
         )
-        st.bar_chart(dist)
+        dist.columns = ["category", "count"]
+        dist_chart = (
+            alt.Chart(dist)
+            .mark_bar()
+            .encode(
+                x=alt.X(
+                    "category:N",
+                    title="Exposure category",
+                    sort=["low", "medium", "high"],
+                ),
+                y=alt.Y("count:Q", title="Number of tasks"),
+                color=alt.Color(
+                    "category:N",
+                    title=None,
+                    scale=alt.Scale(
+                        domain=["low", "medium", "high"],
+                        range=["#2ca02c", "#ff7f0e", "#d62728"],
+                    ),
+                    legend=None,
+                ),
+                tooltip=["category:N", "count:Q"],
+            )
+        )
+        st.altair_chart(style_chart(dist_chart).properties(height=280), width="stretch")
+
         st.divider()
         st.markdown("### Peer Professions Benchmark")
         st.caption(
@@ -615,18 +778,46 @@ with tab_onet:
         conn2.close()
 
         if peers_df.empty:
-            st.info("No peer benchmark data loaded. Run parse_onet_peers.py + ai_exposure_peers.py.")
+            st.info(
+                "No peer benchmark data loaded. Run parse_onet_peers.py + ai_exposure_peers.py."
+            )
         else:
             peers_df.insert(0, "rank", range(1, len(peers_df) + 1))
-            st.bar_chart(peers_df, x="occ_title", y="mean_base", sort="-mean_base")
+            peer_bar = (
+                alt.Chart(peers_df)
+                .mark_bar(color="#1f77b4")
+                .encode(
+                    y=alt.Y("occ_title:N", sort="-x", title=None),
+                    x=alt.X("mean_base:Q", title="Mean base exposure (0–1)"),
+                    tooltip=[
+                        alt.Tooltip("occ_title:N"),
+                        alt.Tooltip("mean_base:Q", format=".3f"),
+                        alt.Tooltip("n_tasks:Q", format=",.0f"),
+                    ],
+                )
+            )
+            st.altair_chart(
+                style_chart(peer_bar).properties(height=max(280, 26 * len(peers_df))),
+                width="stretch",
+            )
             st.dataframe(
                 peers_df[
-                    ["rank", "occ_code", "occ_title", "n_tasks", "mean_base",
-                     "mean_low", "mean_high", "share_high_pct"]
+                    [
+                        "rank",
+                        "occ_code",
+                        "occ_title",
+                        "n_tasks",
+                        "mean_base",
+                        "mean_low",
+                        "mean_high",
+                        "share_high_pct",
+                    ]
                 ],
                 width="stretch",
             )
 
+
+# ---------------- Education Context ----------------
 with tab_edu:
     st.subheader("Education Context (Census ACS 2023) vs Real Wages (2025)")
     st.caption(
@@ -635,7 +826,9 @@ with tab_edu:
     )
 
     if edu.empty:
-        st.info("No education data loaded. Run fetch_census_education.py and load_to_db.py.")
+        st.info(
+            "No education data loaded. Run fetch_census_education.py and load_to_db.py."
+        )
     else:
         corr_b = edu["bachelor_plus_share"].corr(edu["real_median_2025"])
         corr_m = edu["master_plus_share"].corr(edu["real_median_2025"])
@@ -646,11 +839,33 @@ with tab_edu:
         c3.metric("States in sample", len(edu))
 
         st.markdown("**Scatter plot: Bachelor's+ share vs 2025 real median wage**")
-        st.scatter_chart(
-            edu,
-            x="bachelor_plus_share",
-            y="real_median_2025",
-            color="state_code",
+        edu_scatter = (
+            alt.Chart(edu)
+            .mark_circle(size=80, opacity=0.75, color="#1f77b4")
+            .encode(
+                x=alt.X(
+                    "bachelor_plus_share:Q",
+                    title="Bachelor's+ share of 25+ population",
+                ),
+                y=alt.Y(
+                    "real_median_2025:Q",
+                    title="Real Median wage, USD 2025-adjusted",
+                ),
+                tooltip=[
+                    alt.Tooltip("state_code:N"),
+                    alt.Tooltip("bachelor_plus_share:Q", format=".3f"),
+                    alt.Tooltip("real_median_2025:Q", format=",.0f"),
+                ],
+            )
+        )
+        edu_reg = (
+            alt.Chart(edu)
+            .transform_regression("bachelor_plus_share", "real_median_2025")
+            .mark_line(color="#ff7f0e", strokeDash=[5, 5], strokeWidth=2)
+        )
+        st.altair_chart(
+            style_chart(edu_scatter + edu_reg).properties(height=360),
+            width="stretch",
         )
 
         st.markdown("**Top 10 states by Bachelor's+ share**")
@@ -665,6 +880,8 @@ with tab_edu:
                 width="stretch",
             )
 
+
+# ---------------- Data Quality ----------------
 with tab_dq:
     st.subheader("Data Quality & Lineage")
     st.dataframe(dq, width="stretch")
