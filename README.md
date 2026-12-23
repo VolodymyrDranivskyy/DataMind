@@ -26,6 +26,7 @@ Pipeline:
 4. `machine_learning/ai_exposure.py` вЂ” rule-based lexical baseline (digital, routine, cognitive, human dimensions) + Sensitivity Analysis (`exposure_low/base/high`).
 4b. `ingestion/parse_onet_peers.py` + `machine_learning/ai_exposure_peers.py` — peer-profession AI exposure benchmark across 11 tech/quant occupations (Data Scientists rank 2/11, mean base 0.436).
 5. `machine_learning/reliability.py` вЂ” generates 30-task manual review sample and computes Test-Retest Reliability (Spearman ПЃ, approx ICC).
+5b. `ingestion/fetch_census_education.py` — Census ACS 5-year 2023 table B15003 (51 jurisdictions, Bachelor's+/Master's+ share); stored in `fact_education`.
 6. `ingestion/load_to_db.py` вЂ” idempotent UPSERT into SQLite Star Schema (`dim_*`, `fact_salary` long format, `fact_employment`, `fact_cpi`, `occupation_crosswalk` SCD Type 2, `onet_task`, `data_lineage`) and creates `v_real_salary_by_state`.
 7. `database/run_queries.py` вЂ” executes analytical SQL in `database/queries/` (Window Functions: rank dynamics, rolling averages, mean-median gap, DQ report, national proxy, crosswalk trend).
 8. `machine_learning/preprocessing.py` в†’ `forecast_ets.py` + `panel_ridge.py` вЂ” builds national proxy and state panel with lags; chronological walk-forward validation.
@@ -51,6 +52,7 @@ python machine_learning\ai_exposure.py
 python ingestion\parse_onet_peers.py
 python machine_learning\ai_exposure_peers.py
 python machine_learning\reliability.py
+python ingestion\fetch_census_education.py
 python ingestion\load_to_db.py
 python database\run_queries.py
 python machine_learning\preprocessing.py
