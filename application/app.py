@@ -430,11 +430,14 @@ with tab_ml:
         ets_m = exact_meta.get("walk_forward", {}).get("ets_metrics", {})
         naive_m = exact_meta.get("walk_forward", {}).get("naive_metrics", {})
 
-        col_a, col_b, col_c = st.columns(3)
+        col_a, col_b, col_c = st.columns([1, 1.4, 1])
         if fc_rows:
             fc0 = fc_rows[0]
             col_a.metric("ETS Forecast 2026 (nominal proxy)", f"${fc0['forecast_nominal_median']:,.0f}")
-            col_b.metric("95% Prediction Interval", f"${fc0['pi_low_95']:,.0f} – ${fc0['pi_high_95']:,.0f}")
+            col_b.metric(
+                "95% Prediction Interval (2026)",
+                f"${fc0['pi_low_95']/1000:.1f}k – ${fc0['pi_high_95']/1000:.1f}k",
+            )
         col_c.metric("ETS WAPE (exact, walk-forward)", f"{ets_m.get('WAPE_pct', float('nan')):.2f}%")
 
         st.markdown("**National proxy: actuals (2021–2025) + ETS forecast (2026) with 95% prediction interval**")
