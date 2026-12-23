@@ -92,27 +92,29 @@ def forecast_future(df: pd.DataFrame, steps: int = 1, target_col: str = "proxy_n
     fit = fit_damped_holt(series)
     base_forecast = np.asarray(fit.forecast(steps)).ravel()
 
-    rng = np.random.default_rng(42)
+    # Out-of-sample error estimate via walk-forward RMSE
+    wf = walk_forward_eval(df, target_col=target_col)
+    wf_rmse = float(wf["ets_metrics"]["RMSE"])
+
+    # In-sample residual std (fallback)
     resid_std = float(np.std(fit.resid, ddof=1)) if len(fit.resid) > 1 else 0.0
 
-    sims = np.zeros((1000, steps))
-    for s in range(1000):
-        noise = rng.normal(0, resid_std, size=steps)
-        sims[s, :] = base_forecast + np.cumsum(noise) * 0.5
-
-    pi_low = np.percentile(sims, 2.5, axis=0)
-    pi_high = np.percentile(sims, 97.5, axis=0)
+    # t-multiplier for short series: with 5 points and ~2 params, df ~ 3,
+    # t_{0.975, 3} ~ 3.18. This accounts for parameter uncertainty on short series.
+    t_crit = 3.18
+    pi_half_base = t_crit * max(wf_rmse, resid_std * 2.0)
 
     future_years = [max(years) + i + 1 for i in range(steps)]
     rows = []
     for idx, yr in enumerate(future_years):
+        scale = np.sqrt(idx + 1)  # uncertainty grows with horizon
         rows.append({
             "year": yr,
             "forecast_nominal_median": float(base_forecast[idx]),
-            "pi_low_95": float(pi_low[idx]),
-            "pi_high_95": float(pi_high[idx]),
+            "pi_low_95": float(base_forecast[idx] - pi_half_base * scale),
+            "pi_high_95": float(base_forecast[idx] + pi_half_base * scale),
         })
-    return {"rows": rows, "resid_std": resid_std}
+    return {"rows": rows, "resid_std": resid_std, "wf_rmse": wf_rmse}
 
 
 def main() -> None:

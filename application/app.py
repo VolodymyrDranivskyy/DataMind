@@ -486,7 +486,7 @@ with tab_ml:
         st.altair_chart((band + lines_chart).properties(height=360), width="stretch")
         st.caption(
             "Shaded band = 95% prediction interval for the 2026 ETS forecast "
-            "(in-sample residual-based; with only 5 exact points this PI is optimistic)."
+            "(walk-forward RMSE-based with t-multiplier for short series; t_crit=3.18, df≈3)."
         )
 
         st.markdown("**Walk-forward metrics: ETS (damped Holt) vs Naive — exact series**")
