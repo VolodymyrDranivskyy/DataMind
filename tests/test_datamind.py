@@ -220,3 +220,38 @@ def test_db_onet_peers_table():
     n_occs = conn.execute("SELECT COUNT(DISTINCT occ_code) FROM onet_task_peers").fetchone()[0]
     assert n_occs >= 8
     conn.close()
+
+# ---------- Census Education tests (v2.2) ----------
+
+EDUCATION_CSV = ROOT / "data" / "staging" / "education_by_state.csv"
+
+
+@pytest.mark.skipif(not EDUCATION_CSV.exists(), reason="Census education CSV not built")
+def test_education_shares_invariants():
+    df = pd.read_csv(EDUCATION_CSV)
+    assert len(df) >= 50, "Expected 50 states + DC"
+    assert "state_code" in df.columns
+
+    for col in ["bachelor_share", "master_plus_share", "bachelor_plus_share"]:
+        assert col in df.columns
+        assert df[col].between(0.0, 1.0).all()
+
+    assert (df["bachelor_plus_share"] >= df["bachelor_share"] - 1e-9).all()
+
+
+@pytest.mark.skipif(not DB_PATH.exists(), reason="SQLite DB not built")
+def test_db_fact_education():
+    conn = sqlite3.connect(DB_PATH)
+    tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if "fact_education" not in tables:
+        conn.close()
+        pytest.skip("fact_education table not yet loaded")
+
+    cnt = conn.execute("SELECT COUNT(*) FROM fact_education").fetchone()[0]
+    assert cnt >= 50
+
+    bad = conn.execute(
+        "SELECT COUNT(*) FROM fact_education WHERE bachelor_plus_share < 0 OR bachelor_plus_share > 1"
+    ).fetchone()[0]
+    assert bad == 0
+    conn.close()

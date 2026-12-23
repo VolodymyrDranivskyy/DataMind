@@ -305,6 +305,47 @@ def main() -> None:
             )
             onet_peers_loaded += 1
 
+    # --- Census Education Context (v2.2) ---
+    EDUCATION_CSV = ROOT / "data" / "staging" / "education_by_state.csv"
+    edu_loaded = 0
+    if EDUCATION_CSV.exists():
+        edu_df = pd.read_csv(EDUCATION_CSV)
+        for _, r in edu_df.iterrows():
+            state_code = str(r["state_code"])
+            # find geography_id by state_code (area_type=2)
+            cur = conn.execute(
+                "SELECT geography_id FROM dim_geography WHERE state_code = ? AND area_type = 2",
+                (state_code,),
+            )
+            row = cur.fetchone()
+            if not row:
+                continue
+            geo_id = row[0]
+            year = int(r["year"])
+            conn.execute(
+                """
+                INSERT INTO fact_education
+                    (geography_id, date_id, total_pop_25plus,
+                     bachelor_share, master_plus_share, bachelor_plus_share)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT (geography_id, date_id) DO UPDATE SET
+                    total_pop_25plus = excluded.total_pop_25plus,
+                    bachelor_share = excluded.bachelor_share,
+                    master_plus_share = excluded.master_plus_share,
+                    bachelor_plus_share = excluded.bachelor_plus_share,
+                    loaded_at = CURRENT_TIMESTAMP
+                """,
+                (
+                    geo_id,
+                    year,
+                    int(r["total_pop_25plus"]) if pd.notna(r["total_pop_25plus"]) else None,
+                    float(r["bachelor_share"]) if pd.notna(r["bachelor_share"]) else None,
+                    float(r["master_plus_share"]) if pd.notna(r["master_plus_share"]) else None,
+                    float(r["bachelor_plus_share"]) if pd.notna(r["bachelor_plus_share"]) else None,
+                ),
+            )
+            edu_loaded += 1
+
     conn.execute(
         """
         INSERT INTO data_lineage (source_id, transformation, rows_affected, notes)
@@ -312,8 +353,8 @@ def main() -> None:
         """,
         (
             cpi_source_id,
-            sal_rows_inserted + emp_rows_inserted + onet_loaded + onet_peers_loaded,
-            "Staging CSV -> Star Schema (with crosswalk, O*NET exposure and peer benchmark)",
+            sal_rows_inserted + emp_rows_inserted + onet_loaded + onet_peers_loaded + edu_loaded,
+            "Staging CSV -> Star Schema (with crosswalk, O*NET exposure, peer benchmark and Census education)",
         ),
     )
 
@@ -358,7 +399,7 @@ def main() -> None:
     for tbl in [
         "dim_occupation", "dim_geography", "dim_date", "dim_source",
         "occupation_crosswalk",
-        "fact_salary", "fact_employment", "fact_cpi",
+        "fact_salary", "fact_employment", "fact_cpi", "fact_education",
         "onet_task", "onet_task_peers", "data_lineage",
     ]:
         cnt = conn.execute(f"SELECT COUNT(*) FROM {tbl}").fetchone()[0]

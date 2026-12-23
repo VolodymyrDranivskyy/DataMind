@@ -84,3 +84,6 @@
 - Same rule-based scoring (digital/routine/cognitive/human + 3-scenario sensitivity) applied per task.
 - Composite primary key task_uid = occ_code:task_id for global uniqueness.
 - Stored in SQLite table onet_task_peers; shown in Streamlit AI Task Exposure tab as bar chart + ranked table.
+
+- Results: n=49 states (1 state suppressed in 2025 BLS OEWS); Pearson r = 0.661 (Bachelor's+ share vs real median 2025), r = 0.574 (Master's+ share vs real median 2025).
+- Caveat: correlation is associational, not causal (Data Scientists are themselves part of the educated population; agglomeration effects).

@@ -25,6 +25,7 @@ REQUIRED_TABLES = {
     "fact_salary",
     "fact_employment",
     "fact_cpi",
+    "fact_education", 
     "data_lineage",
     "onet_task",
     "v_real_salary_by_state",
@@ -164,6 +165,37 @@ def load_onet(db_sig: tuple) -> pd.DataFrame:
     conn.close()
     return df
 
+@st.cache_data(ttl=3600)
+def load_education(db_sig: tuple) -> pd.DataFrame:
+    conn = get_conn()
+    try:
+        df = pd.read_sql_query(
+            """
+            SELECT
+                dg.state_code,
+                dg.area_title,
+                fe.bachelor_share,
+                fe.master_plus_share,
+                fe.bachelor_plus_share,
+                v.real_estimate_2025 AS real_median_2025
+            FROM fact_education fe
+            JOIN dim_geography dg ON dg.geography_id = fe.geography_id
+            JOIN v_real_salary_by_state v
+              ON v.state_code = dg.state_code
+             AND v.year = 2025
+             AND v.measure = 'a_median'
+             AND v.real_estimate_2025 IS NOT NULL
+            WHERE fe.date_id = 2023
+            """,
+            conn,
+        )
+    except Exception as e:
+        print(f"load_education query failed: {e}", flush=True)
+        df = pd.DataFrame()
+    conn.close()
+    return df
+
+
 
 @st.cache_data(ttl=3600)
 def load_meta() -> dict:
@@ -204,6 +236,7 @@ include_broader = st.sidebar.checkbox(
 sal = load_salary_view(include_broader, DB_SIG)
 emp = load_employment(DB_SIG)
 dq = load_dq(DB_SIG)
+edu = load_education(DB_SIG)
 onet = load_onet(DB_SIG)
 meta = load_meta()
 ets_df, ets_meta, ridge_meta, ridge_df = load_ml_artifacts()
@@ -245,13 +278,14 @@ if not last_df.empty:
 
 st.divider()
 
-tab_trend, tab_compare, tab_sql, tab_ml, tab_onet, tab_dq = st.tabs(
+tab_trend, tab_compare, tab_sql, tab_ml, tab_onet, tab_edu, tab_dq = st.tabs(
     [
         "Trend & Overview",
         "State Comparison",
         "SQL Analytics",
         "Forecast & ML",
         "AI Task Exposure",
+        "Education Context",
         "Data Quality",
     ]
 )
@@ -573,6 +607,44 @@ with tab_onet:
                     ["rank", "occ_code", "occ_title", "n_tasks", "mean_base",
                      "mean_low", "mean_high", "share_high_pct"]
                 ],
+                width="stretch",
+            )
+
+with tab_edu:
+    st.subheader("Education Context (Census ACS 2023) vs Real Wages (2025)")
+    st.caption(
+        "Bachelor's+ share = (Bachelor's + Master's + Professional + Doctorate) / population 25+. "
+        "Source: Census ACS 5-year 2023, table B15003. Real wages adjusted to 2025 USD."
+    )
+
+    if edu.empty:
+        st.info("No education data loaded. Run fetch_census_education.py and load_to_db.py.")
+    else:
+        corr_b = edu["bachelor_plus_share"].corr(edu["real_median_2025"])
+        corr_m = edu["master_plus_share"].corr(edu["real_median_2025"])
+
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Pearson r: Bachelor's+ vs real median", f"{corr_b:.3f}")
+        c2.metric("Pearson r: Master's+ vs real median", f"{corr_m:.3f}")
+        c3.metric("States in sample", len(edu))
+
+        st.markdown("**Scatter plot: Bachelor's+ share vs 2025 real median wage**")
+        st.scatter_chart(
+            edu,
+            x="bachelor_plus_share",
+            y="real_median_2025",
+            color="state_code",
+        )
+
+        st.markdown("**Top 10 states by Bachelor's+ share**")
+        st.dataframe(
+            edu.sort_values("bachelor_plus_share", ascending=False).head(10),
+            width="stretch",
+        )
+
+        with st.expander("Show full education table"):
+            st.dataframe(
+                edu.sort_values("real_median_2025", ascending=False),
                 width="stretch",
             )
 

@@ -139,3 +139,16 @@ CREATE TABLE IF NOT EXISTS onet_task_peers (
     exposure_high        REAL,
     exposure_category    TEXT
 );
+
+-- 12. Census Education Context (v2.2)
+CREATE TABLE IF NOT EXISTS fact_education (
+    education_id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    geography_id        INTEGER NOT NULL REFERENCES dim_geography(geography_id),
+    date_id             INTEGER NOT NULL REFERENCES dim_date(date_id),
+    total_pop_25plus    INTEGER,
+    bachelor_share      REAL,
+    master_plus_share   REAL,
+    bachelor_plus_share REAL,
+    loaded_at           TEXT DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (geography_id, date_id)
+);

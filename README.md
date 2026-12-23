@@ -14,6 +14,7 @@ Key insights (2025, real 2025 USD):
 - **ETS 2026 forecast (nominal proxy):** **$123,900** (95% PI $123,591вЂ“$124,192), walk-forward WAPE **1.40%** vs Naive **3.23%**.
 - **Peer AI Exposure Benchmark (v2.1):** using the same rule-based scoring across 11 tech/quant occupations, Data Scientists rank **2/11** by mean base exposure (**0.436**), behind only Statisticians (0.510) and ahead of Operations Research Analysts (0.425), Information Security Analysts (0.423) and Software Developers (0.363). Lowest exposure: Actuaries (0.208) and Web/Digital Interface Designers (0.216).
 - **AI Task Exposure (O*NET, 54 tasks for 15-2051):** mean base exposure **0.44**; 15 high-exposure tasks (base в‰Ґ 0.60), 15 medium, 24 low. Top exposed tasks: data analysis/manipulation, model comparison/validation, data cleaning; least exposed: customer/stakeholder communication, cross-functional coordination. *Experimental proxy, not a prediction of job disappearance.*
+- **Education Context (v2.2):** Pearson correlation between state-level Bachelor's+ share (Census ACS 2023) and Data Scientists' 2025 real median wage is **0.661** (Master's+ share: **0.574**); n=49 states. Highest Bachelor's+ shares: DC (0.636), MA (0.466), CO (0.447) — see the Education Context tab in the live demo.
 
 ## Architecture
 See [docs/architecture_diagram.md](docs/architecture_diagram.md) for the Mermaid data flow diagram.

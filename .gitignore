@@ -26,3 +26,4 @@ data/analytics/*
 !data/analytics/onet_manual_review_sample.csv
 .DS_Store
 *.db
+!data/staging/education_by_state.csv
