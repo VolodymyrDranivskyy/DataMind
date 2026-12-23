@@ -815,7 +815,94 @@ with tab_onet:
                 ],
                 width="stretch",
             )
+        st.divider()
+        st.markdown("### Engineering Occupations Benchmark")
+        st.caption(
+            "Same rule-based exposure scoring applied to 22 engineering occupations from O*NET. "
+            "Rank 1 = highest mean base exposure. Dashed red line = Data Scientists mean base (0.436)."
+        )
 
+        conn_eng = get_conn()
+        try:
+            eng_df = pd.read_sql_query(
+                """
+                SELECT
+                    occ_code,
+                    occ_title,
+                    COUNT(*) AS n_tasks,
+                    ROUND(AVG(exposure_base), 3) AS mean_base,
+                    ROUND(AVG(exposure_low), 3) AS mean_low,
+                    ROUND(AVG(exposure_high), 3) AS mean_high,
+                    ROUND(AVG(CASE WHEN exposure_category = 'high' THEN 1.0 ELSE 0.0 END) * 100, 1) AS share_high_pct
+                FROM onet_task_engineering
+                GROUP BY occ_code, occ_title
+                ORDER BY mean_base DESC
+                """,
+                conn_eng,
+            )
+        except Exception:
+            eng_df = pd.DataFrame()
+        conn_eng.close()
+
+        if eng_df.empty:
+            st.info(
+                "No engineering benchmark data loaded. Run parse_onet_engineering.py + ai_exposure_engineering.py."
+            )
+        else:
+            eng_df.insert(0, "rank", range(1, len(eng_df) + 1))
+
+            eng_bar = (
+                alt.Chart(eng_df)
+                .mark_bar(color="#2ca02c")
+                .encode(
+                    y=alt.Y("occ_title:N", sort="-x", title=None),
+                    x=alt.X("mean_base:Q", title="Mean base exposure (0–1)"),
+                    tooltip=[
+                        alt.Tooltip("occ_title:N"),
+                        alt.Tooltip("mean_base:Q", format=".3f"),
+                        alt.Tooltip("n_tasks:Q", format=",.0f"),
+                        alt.Tooltip("share_high_pct:Q", format=".1f"),
+                    ],
+                )
+            )
+
+            ds_ref_df = pd.DataFrame({"x": [0.436], "label": ["Data Scientists (0.436)"]})
+            ds_line = (
+                alt.Chart(ds_ref_df)
+                .mark_rule(color="#d62728", strokeDash=[4, 4], strokeWidth=1.5)
+                .encode(x="x:Q")
+            )
+            ds_label = (
+                alt.Chart(ds_ref_df)
+                .mark_text(align="left", dx=4, dy=-8, fontSize=11, color="#d62728", fontWeight="bold")
+                .encode(x="x:Q", y=alt.value(0), text="label")
+            )
+
+            st.altair_chart(
+                style_chart(eng_bar + ds_line + ds_label).properties(
+                    height=max(320, 24 * len(eng_df))
+                ),
+                width="stretch",
+            )
+            st.caption(
+                "All 22 engineering occupations fall below Data Scientists (0.436). "
+                "Civil Engineers — central for infrastructure use cases — at 0.291 (rank 6/22)."
+            )
+            st.dataframe(
+                eng_df[
+                    [
+                        "rank",
+                        "occ_code",
+                        "occ_title",
+                        "n_tasks",
+                        "mean_base",
+                        "mean_low",
+                        "mean_high",
+                        "share_high_pct",
+                    ]
+                ],
+                width="stretch",
+            )
 
 # ---------------- Education Context ----------------
 with tab_edu:

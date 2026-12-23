@@ -27,3 +27,7 @@ data/analytics/*
 .DS_Store
 *.db
 !data/staging/education_by_state.csv
+!data/staging/onet_tasks_engineering.csv
+!data/staging/onet_tasks_engineering_meta.json
+!data/analytics/onet_exposure_engineering.csv
+!data/analytics/onet_exposure_engineering_summary.json

@@ -87,3 +87,31 @@
 
 - Results: n=49 states (1 state suppressed in 2025 BLS OEWS); Pearson r = 0.661 (Bachelor's+ share vs real median 2025), r = 0.574 (Master's+ share vs real median 2025).
 - Caveat: correlation is associational, not causal (Data Scientists are themselves part of the educated population; agglomeration effects).
+
+## 11. Census Education Context (v2.2)
+
+- Source: Census ACS 5-year 2023, table B15003 (Educational Attainment for the Population 25+).
+- Variables: B15003_001E (total 25+), B15003_022E (Bachelor's), B15003_023E (Master's), B15003_024E (Professional), B15003_025E (Doctorate).
+- Metrics per state: bachelor_share, master_plus_share, bachelor_plus_share, total_pop_25plus.
+- Stored in SQLite table fact_education (geography_id, date_id) with idempotent UPSERT.
+- Streamlit Education Context tab shows Pearson correlation (Bachelor's+ share vs 2025 real median wage) and scatter plot.
+- Results: n=49 states (1 state suppressed in 2025 BLS OEWS); Pearson r = 0.661 (Bachelor's+ share vs real median 2025), r = 0.574 (Master's+ share vs real median 2025).
+- Caveat: correlation is associational, not causal (Data Scientists are themselves part of the educated population; agglomeration effects).
+
+## 12. Test-Retest Reliability (v2.3, in progress)
+
+- Method: solo-researcher intra-rater reliability via repeated measurement (alternative to Cohen's Kappa for single annotator).
+- Sample: 30 O*NET Data Scientist tasks (random seed=42).
+- Procedure: rater_round1 marked on day 0; rater_round2 marked after 7-day interval without seeing round1 or exposure_base.
+- Metrics: Spearman rank correlation and ICC(2,1).
+- Results: pending rater_round2 (7-day wait). Will be populated via machine_learning/reliability.py --evaluate.
+
+## 13. Engineering Occupations AI Exposure Benchmark (v2.5)
+
+- Source: same O*NET Task Statements file, extended to 22 engineering SOC codes (18 professional engineers + 4 engineering technician categories).
+- Total engineering tasks: 884.
+- Ranked by mean base exposure (highest first): Aerospace 0.429, Computer Hardware 0.350, Chemical 0.314, Nuclear 0.310, Electrical 0.293, Civil 0.291 (70 tasks, rank 6/22), Bioengineers 0.290, Electronics 0.284, Engineers All Other 0.274, Mechanical 0.266, ..., Marine 0.229, Health & Safety 0.204, Materials 0.196, Engineering Technicians All Other 0.173, Environmental 0.154, Agricultural 0.129.
+- All 22 engineering occupations fall below Data Scientists (0.436).
+- Same rule-based scoring as ai_exposure.py: 4 dimensions (digital/routine/cognitive/human) + 3-scenario sensitivity analysis.
+- Stored in SQLite table onet_task_engineering; shown in Streamlit AI Task Exposure tab with a dashed red reference line at Data Scientists 0.436.
+- Student guide: docs/adding_new_occupation.md.

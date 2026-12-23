@@ -255,3 +255,42 @@ def test_db_fact_education():
     ).fetchone()[0]
     assert bad == 0
     conn.close()
+
+# ---------- Engineering AI Exposure tests (v2.5) ----------
+
+ONET_ENG_CSV = ROOT / "data" / "analytics" / "onet_exposure_engineering.csv"
+
+
+@pytest.mark.skipif(not ONET_ENG_CSV.exists(), reason="O*NET engineering CSV not built")
+def test_onet_engineering_exposure_invariants():
+    df = pd.read_csv(ONET_ENG_CSV)
+    assert len(df) >= 800, "Expected ~884 engineering tasks"
+
+    occs = df["occ_code"].dropna().unique()
+    assert len(occs) >= 20, f"Expected ≥20 engineering occupations, got {len(occs)}"
+    assert "17-2051" in occs, "Civil Engineers (17-2051) must be present"
+    assert "17-2011" in occs, "Aerospace Engineers (17-2011) must be present"
+
+    for col in ["exposure_low", "exposure_base", "exposure_high"]:
+        assert df[col].between(0.0, 1.0).all()
+    assert (df["exposure_low"] <= df["exposure_base"] + 1e-9).all()
+    assert (df["exposure_base"] <= df["exposure_high"] + 1e-9).all()
+    assert df["task_uid"].is_unique
+
+
+@pytest.mark.skipif(not DB_PATH.exists(), reason="SQLite DB not built")
+def test_db_onet_engineering_table():
+    conn = sqlite3.connect(DB_PATH)
+    tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if "onet_task_engineering" not in tables:
+        conn.close()
+        pytest.skip("onet_task_engineering table not yet loaded")
+
+    cnt = conn.execute("SELECT COUNT(*) FROM onet_task_engineering").fetchone()[0]
+    assert cnt >= 800
+
+    n_occs = conn.execute(
+        "SELECT COUNT(DISTINCT occ_code) FROM onet_task_engineering"
+    ).fetchone()[0]
+    assert n_occs >= 20
+    conn.close()

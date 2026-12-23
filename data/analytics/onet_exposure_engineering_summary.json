@@ -1,0 +1,249 @@
+{
+  "n_occupations": 22,
+  "total_tasks": 884,
+  "occupations": [
+    {
+      "occ_code": "17-2011",
+      "occ_title": "Aerospace Engineers",
+      "n_tasks": 14,
+      "mean_base": 0.42857142857142855,
+      "mean_low": 0.2839285714285715,
+      "mean_high": 0.4803571428571428,
+      "share_high_pct": 21.428571428571427,
+      "share_low_pct": 35.714285714285715,
+      "rank": 1
+    },
+    {
+      "occ_code": "17-2061",
+      "occ_title": "Computer Hardware Engineers",
+      "n_tasks": 18,
+      "mean_base": 0.35,
+      "mean_low": 0.20694444444444443,
+      "mean_high": 0.4083333333333333,
+      "share_high_pct": 27.77777777777778,
+      "share_low_pct": 55.55555555555556,
+      "rank": 2
+    },
+    {
+      "occ_code": "17-2041",
+      "occ_title": "Chemical Engineers",
+      "n_tasks": 14,
+      "mean_base": 0.3142857142857142,
+      "mean_low": 0.20982142857142855,
+      "mean_high": 0.35267857142857145,
+      "share_high_pct": 14.285714285714285,
+      "share_low_pct": 57.14285714285714,
+      "rank": 3
+    },
+    {
+      "occ_code": "17-2161",
+      "occ_title": "Nuclear Engineers",
+      "n_tasks": 20,
+      "mean_base": 0.31,
+      "mean_low": 0.199375,
+      "mean_high": 0.35,
+      "share_high_pct": 25.0,
+      "share_low_pct": 55.00000000000001,
+      "rank": 4
+    },
+    {
+      "occ_code": "17-2071",
+      "occ_title": "Electrical Engineers",
+      "n_tasks": 22,
+      "mean_base": 0.2931818181818182,
+      "mean_low": 0.1965909090909091,
+      "mean_high": 0.3306818181818181,
+      "share_high_pct": 13.636363636363635,
+      "share_low_pct": 50.0,
+      "rank": 5
+    },
+    {
+      "occ_code": "17-2051",
+      "occ_title": "Civil Engineers",
+      "n_tasks": 70,
+      "mean_base": 0.2907142857142857,
+      "mean_low": 0.18982142857142856,
+      "mean_high": 0.32178571428571434,
+      "share_high_pct": 11.428571428571429,
+      "share_low_pct": 54.285714285714285,
+      "rank": 6
+    },
+    {
+      "occ_code": "17-2031",
+      "occ_title": "Bioengineers and Biomedical Engineers",
+      "n_tasks": 30,
+      "mean_base": 0.2899999999999999,
+      "mean_low": 0.1854166666666667,
+      "mean_high": 0.3349999999999999,
+      "share_high_pct": 16.666666666666664,
+      "share_low_pct": 60.0,
+      "rank": 7
+    },
+    {
+      "occ_code": "17-2072",
+      "occ_title": "Electronics Engineers, Except Computer",
+      "n_tasks": 41,
+      "mean_base": 0.28414634146341466,
+      "mean_low": 0.1856707317073171,
+      "mean_high": 0.3259146341463414,
+      "share_high_pct": 7.317073170731707,
+      "share_low_pct": 60.97560975609756,
+      "rank": 8
+    },
+    {
+      "occ_code": "17-2199",
+      "occ_title": "Engineers, All Other",
+      "n_tasks": 179,
+      "mean_base": 0.27416201117318434,
+      "mean_low": 0.18149441340782121,
+      "mean_high": 0.3014664804469274,
+      "share_high_pct": 8.938547486033519,
+      "share_low_pct": 62.01117318435754,
+      "rank": 9
+    },
+    {
+      "occ_code": "17-2141",
+      "occ_title": "Mechanical Engineers",
+      "n_tasks": 79,
+      "mean_base": 0.2661392405063291,
+      "mean_low": 0.17579113924050635,
+      "mean_high": 0.2917721518987343,
+      "share_high_pct": 10.126582278481013,
+      "share_low_pct": 63.29113924050633,
+      "rank": 10
+    },
+    {
+      "occ_code": "17-3027",
+      "occ_title": "Mechanical Engineering Technologists and Technicians",
+      "n_tasks": 48,
+      "mean_base": 0.259375,
+      "mean_low": 0.17500000000000002,
+      "mean_high": 0.29374999999999996,
+      "share_high_pct": 8.333333333333332,
+      "share_low_pct": 68.75,
+      "rank": 11
+    },
+    {
+      "occ_code": "17-3022",
+      "occ_title": "Civil Engineering Technologists and Technicians",
+      "n_tasks": 14,
+      "mean_base": 0.25892857142857145,
+      "mean_low": 0.17410714285714285,
+      "mean_high": 0.2794642857142857,
+      "share_high_pct": 0.0,
+      "share_low_pct": 64.28571428571429,
+      "rank": 12
+    },
+    {
+      "occ_code": "17-2151",
+      "occ_title": "Mining and Geological Engineers",
+      "n_tasks": 18,
+      "mean_base": 0.25,
+      "mean_low": 0.16458333333333336,
+      "mean_high": 0.2875,
+      "share_high_pct": 11.11111111111111,
+      "share_low_pct": 55.55555555555556,
+      "rank": 13
+    },
+    {
+      "occ_code": "17-3023",
+      "occ_title": "Electrical and Electronic Engineering Technologists and Technicians",
+      "n_tasks": 28,
+      "mean_base": 0.24821428571428572,
+      "mean_low": 0.16651785714285716,
+      "mean_high": 0.2915178571428571,
+      "share_high_pct": 10.714285714285714,
+      "share_low_pct": 64.28571428571429,
+      "rank": 14
+    },
+    {
+      "occ_code": "17-2171",
+      "occ_title": "Petroleum Engineers",
+      "n_tasks": 23,
+      "mean_base": 0.2434782608695652,
+      "mean_low": 0.1641304347826087,
+      "mean_high": 0.2668478260869564,
+      "share_high_pct": 8.695652173913043,
+      "share_low_pct": 65.21739130434783,
+      "rank": 15
+    },
+    {
+      "occ_code": "17-2112",
+      "occ_title": "Industrial Engineers",
+      "n_tasks": 91,
+      "mean_base": 0.24340659340659343,
+      "mean_low": 0.1550824175824176,
+      "mean_high": 0.27541208791208793,
+      "share_high_pct": 8.791208791208792,
+      "share_low_pct": 69.23076923076923,
+      "rank": 16
+    },
+    {
+      "occ_code": "17-2121",
+      "occ_title": "Marine Engineers and Naval Architects",
+      "n_tasks": 30,
+      "mean_base": 0.22916666666666669,
+      "mean_low": 0.15083333333333332,
+      "mean_high": 0.26333333333333336,
+      "share_high_pct": 10.0,
+      "share_low_pct": 73.33333333333333,
+      "rank": 17
+    },
+    {
+      "occ_code": "17-2111",
+      "occ_title": "Health and Safety Engineers",
+      "n_tasks": 41,
+      "mean_base": 0.20426829268292682,
+      "mean_low": 0.1353658536585366,
+      "mean_high": 0.22042682926829268,
+      "share_high_pct": 4.878048780487805,
+      "share_low_pct": 80.48780487804879,
+      "rank": 18
+    },
+    {
+      "occ_code": "17-2131",
+      "occ_title": "Materials Engineers",
+      "n_tasks": 21,
+      "mean_base": 0.19642857142857142,
+      "mean_low": 0.13035714285714287,
+      "mean_high": 0.21607142857142855,
+      "share_high_pct": 4.761904761904762,
+      "share_low_pct": 71.42857142857143,
+      "rank": 19
+    },
+    {
+      "occ_code": "17-3029",
+      "occ_title": "Engineering Technologists and Technicians, Except Drafters, All Other",
+      "n_tasks": 40,
+      "mean_base": 0.173125,
+      "mean_low": 0.11750000000000001,
+      "mean_high": 0.1953125,
+      "share_high_pct": 5.0,
+      "share_low_pct": 77.5,
+      "rank": 20
+    },
+    {
+      "occ_code": "17-2081",
+      "occ_title": "Environmental Engineers",
+      "n_tasks": 29,
+      "mean_base": 0.15431034482758624,
+      "mean_low": 0.09094827586206895,
+      "mean_high": 0.18793103448275864,
+      "share_high_pct": 3.4482758620689653,
+      "share_low_pct": 93.10344827586206,
+      "rank": 21
+    },
+    {
+      "occ_code": "17-2021",
+      "occ_title": "Agricultural Engineers",
+      "n_tasks": 14,
+      "mean_base": 0.12857142857142856,
+      "mean_low": 0.0830357142857143,
+      "mean_high": 0.15982142857142856,
+      "share_high_pct": 0.0,
+      "share_low_pct": 92.85714285714286,
+      "rank": 22
+    }
+  ],
+  "methodology": "Rule-based lexical baseline (same scoring as ai_exposure.py) applied across engineering occupations from O*NET Task Statements."
+}

@@ -345,6 +345,53 @@ def main() -> None:
                 ),
             )
             edu_loaded += 1
+    # --- O*NET AI Task Exposure: Engineering occupations benchmark (v2.5) ---
+    ONET_ENG_CSV = ROOT / "data" / "analytics" / "onet_exposure_engineering.csv"
+    onet_eng_loaded = 0
+    if ONET_ENG_CSV.exists():
+        onet_eng_df = pd.read_csv(ONET_ENG_CSV)
+        for _, r in onet_eng_df.iterrows():
+            conn.execute(
+                """
+                INSERT INTO onet_task_engineering
+                    (task_uid, occ_code, occ_title, task_id, task_text, task_type,
+                     digital_score, routine_score, cognitive_score, human_score,
+                     exposure_low, exposure_base, exposure_high, exposure_category)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (task_uid) DO UPDATE SET
+                    occ_code = excluded.occ_code,
+                    occ_title = excluded.occ_title,
+                    task_id = excluded.task_id,
+                    task_text = excluded.task_text,
+                    task_type = excluded.task_type,
+                    digital_score = excluded.digital_score,
+                    routine_score = excluded.routine_score,
+                    cognitive_score = excluded.cognitive_score,
+                    human_score = excluded.human_score,
+                    exposure_low = excluded.exposure_low,
+                    exposure_base = excluded.exposure_base,
+                    exposure_high = excluded.exposure_high,
+                    exposure_category = excluded.exposure_category
+                """,
+                (
+                    str(r["task_uid"]),
+                    str(r["occ_code"]),
+                    str(r["occ_title"]),
+                    str(r["task_id"]),
+                    str(r["task_text"]),
+                    str(r.get("task_type", "")),
+                    float(r.get("digital_score", 0.0)),
+                    float(r.get("routine_score", 0.0)),
+                    float(r.get("cognitive_score", 0.0)),
+                    float(r.get("human_score", 0.0)),
+                    float(r.get("exposure_low", 0.0)),
+                    float(r.get("exposure_base", 0.0)),
+                    float(r.get("exposure_high", 0.0)),
+                    str(r.get("exposure_category", "low")),
+                ),
+            )
+            onet_eng_loaded += 1
+
 
     conn.execute(
         """
@@ -353,7 +400,7 @@ def main() -> None:
         """,
         (
             cpi_source_id,
-            sal_rows_inserted + emp_rows_inserted + onet_loaded + onet_peers_loaded + edu_loaded,
+            sal_rows_inserted + emp_rows_inserted + onet_loaded + onet_peers_loaded + edu_loaded + onet_eng_loaded,
             "Staging CSV -> Star Schema (with crosswalk, O*NET exposure, peer benchmark and Census education)",
         ),
     )
@@ -400,8 +447,9 @@ def main() -> None:
         "dim_occupation", "dim_geography", "dim_date", "dim_source",
         "occupation_crosswalk",
         "fact_salary", "fact_employment", "fact_cpi", "fact_education",
-        "onet_task", "onet_task_peers", "data_lineage",
+        "onet_task", "onet_task_peers", "onet_task_engineering", "data_lineage",
     ]:
+
         cnt = conn.execute(f"SELECT COUNT(*) FROM {tbl}").fetchone()[0]
         print(f"{tbl:22}: {cnt}", flush=True)
 

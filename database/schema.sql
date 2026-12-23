@@ -152,3 +152,21 @@ CREATE TABLE IF NOT EXISTS fact_education (
     loaded_at           TEXT DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (geography_id, date_id)
 );
+
+-- 13. O*NET AI Task Exposure — Engineering occupations benchmark (v2.5)
+CREATE TABLE IF NOT EXISTS onet_task_engineering (
+    task_uid             TEXT PRIMARY KEY,
+    occ_code             TEXT NOT NULL,
+    occ_title            TEXT NOT NULL,
+    task_id              TEXT NOT NULL,
+    task_text            TEXT NOT NULL,
+    task_type            TEXT,
+    digital_score        REAL,
+    routine_score        REAL,
+    cognitive_score      REAL,
+    human_score          REAL,
+    exposure_low         REAL,
+    exposure_base        REAL,
+    exposure_high        REAL,
+    exposure_category    TEXT
+);

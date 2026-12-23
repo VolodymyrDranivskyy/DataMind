@@ -1,0 +1,31 @@
+{
+  "source_file": "C:\\Users\\User\\Desktop\\DataMind\\data\\raw\\onet\\Task Statements.xlsx",
+  "source_sha256": "8D713EA9295923A9A391A70AC5327BA32FB122DFECD82AD5A8E50A37CEA2FA99",
+  "engineering_soc_codes": {
+    "17-2011": "Aerospace Engineers",
+    "17-2021": "Agricultural Engineers",
+    "17-2031": "Bioengineers and Biomedical Engineers",
+    "17-2041": "Chemical Engineers",
+    "17-2051": "Civil Engineers",
+    "17-2061": "Computer Hardware Engineers",
+    "17-2071": "Electrical Engineers",
+    "17-2072": "Electronics Engineers, Except Computer",
+    "17-2081": "Environmental Engineers",
+    "17-2111": "Health and Safety Engineers",
+    "17-2112": "Industrial Engineers",
+    "17-2121": "Marine Engineers and Naval Architects",
+    "17-2131": "Materials Engineers",
+    "17-2141": "Mechanical Engineers",
+    "17-2151": "Mining and Geological Engineers",
+    "17-2161": "Nuclear Engineers",
+    "17-2171": "Petroleum Engineers",
+    "17-2199": "Engineers, All Other",
+    "17-3022": "Civil Engineering Technologists and Technicians",
+    "17-3023": "Electrical and Electronic Engineering Technologists and Technicians",
+    "17-3027": "Mechanical Engineering Technologists and Technicians",
+    "17-3029": "Engineering Technologists and Technicians, Except Drafters, All Other"
+  },
+  "rows_extracted": 884,
+  "processed_at": "2026-12-23T15:50:44",
+  "staging_file": "C:\\Users\\User\\Desktop\\DataMind\\data\\staging\\onet_tasks_engineering.csv"
+}
