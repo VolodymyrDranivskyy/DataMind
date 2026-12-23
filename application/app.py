@@ -433,70 +433,85 @@ with tab_ml:
         col_a, col_b, col_c = st.columns(3)
         if fc_rows:
             fc0 = fc_rows[0]
-            col_a.metric(
-                "ETS Forecast 2026 (nominal proxy)",
-                f"${fc0['forecast_nominal_median']:,.0f}",
-            )
-            col_b.metric(
-                "95% Prediction Interval",
-                f"${fc0['pi_low_95']:,.0f} – ${fc0['pi_high_95']:,.0f}",
-            )
-        col_c.metric(
-            "ETS WAPE (exact, walk-forward)",
-            f"{ets_m.get('WAPE_pct', float('nan')):.2f}%",
-        )
+            col_a.metric("ETS Forecast 2026 (nominal proxy)", f"${fc0['forecast_nominal_median']:,.0f}")
+            col_b.metric("95% Prediction Interval", f"${fc0['pi_low_95']:,.0f} – ${fc0['pi_high_95']:,.0f}")
+        col_c.metric("ETS WAPE (exact, walk-forward)", f"{ets_m.get('WAPE_pct', float('nan')):.2f}%")
 
-        st.markdown("**National proxy: actuals (2021–2025) + ETS forecast (2026)**")
+        st.markdown("**National proxy: actuals (2021–2025) + ETS forecast (2026) with 95% prediction interval**")
+        import altair as alt
+
         hist = ets_df[ets_df["type"] == "actual"][["year", "value"]].copy()
-        fc_only = ets_df[ets_df["type"] == "forecast"][["year", "value"]].copy()
-        plot_df = pd.concat([hist, fc_only], ignore_index=True).set_index("year")
-        st.line_chart(plot_df[["value"]])
+        hist["type"] = "actual"
+        fc_only = ets_df[ets_df["type"] == "forecast"][["year", "value", "pi_low_95", "pi_high_95"]].copy()
+        fc_only["type"] = "forecast"
 
-        st.markdown(
-            "**Walk-forward metrics: ETS (damped Holt) vs Naive — exact series**"
+        plot_df = pd.concat([hist, fc_only], ignore_index=True).sort_values("year")
+
+        last_actual = plot_df[plot_df["type"] == "actual"].sort_values("year").iloc[-1]
+        band_rows = [{
+            "year": int(last_actual["year"]),
+            "pi_low_95": float(last_actual["value"]),
+            "pi_high_95": float(last_actual["value"]),
+        }]
+        for _, r in fc_only.iterrows():
+            band_rows.append({
+                "year": int(r["year"]),
+                "pi_low_95": float(r["pi_low_95"]),
+                "pi_high_95": float(r["pi_high_95"]),
+            })
+        band_df = pd.DataFrame(band_rows)
+
+        band = (
+            alt.Chart(band_df)
+            .mark_area(opacity=0.25, color="#ff7f0e")
+            .encode(
+                x=alt.X("year:O", title="Year"),
+                y=alt.Y("pi_low_95:Q", title="Nominal proxy median (USD)"),
+                y2="pi_high_95:Q",
+            )
         )
-        m_df = pd.DataFrame(
-            [
-                {"model": "ETS (damped Holt)", **ets_m},
-                {"model": "Naive (last value)", **naive_m},
-            ]
+        lines_chart = (
+            alt.Chart(plot_df)
+            .mark_line(point=True)
+            .encode(
+                x=alt.X("year:O", title="Year"),
+                y=alt.Y("value:Q", title="Nominal proxy median (USD)"),
+                color=alt.Color(
+                    "type:N",
+                    title="Series",
+                    scale=alt.Scale(domain=["actual", "forecast"], range=["#1f77b4", "#ff7f0e"]),
+                ),
+            )
         )
+        st.altair_chart((band + lines_chart).properties(height=360), width="stretch")
+        st.caption(
+            "Shaded band = 95% prediction interval for the 2026 ETS forecast "
+            "(in-sample residual-based; with only 5 exact points this PI is optimistic)."
+        )
+
+        st.markdown("**Walk-forward metrics: ETS (damped Holt) vs Naive — exact series**")
+        m_df = pd.DataFrame([
+            {"model": "ETS (damped Holt)", **ets_m},
+            {"model": "Naive (last value)", **naive_m},
+        ])
         st.dataframe(m_df, width="stretch")
 
         with st.expander("Forecast table (2026)"):
             st.dataframe(pd.DataFrame(fc_rows), width="stretch")
     else:
-        st.info(
-            "Run `python machine_learning/forecast_ets.py` to generate ETS artifacts."
-        )
+        st.info("Run `python machine_learning/forecast_ets.py` to generate ETS artifacts.")
 
     st.divider()
     if ridge_meta and not ridge_df.empty:
-        st.markdown(
-            "**Panel Ridge (state × year): walk-forward overall metrics**"
-        )
-        r_df = pd.DataFrame(
-            [
-                {
-                    "model": "Panel Ridge(alpha=1.0)",
-                    **ridge_meta.get("overall_ridge", {}),
-                },
-                {
-                    "model": "Naive (lag median)",
-                    **ridge_meta.get("overall_naive", {}),
-                },
-            ]
-        )
+        st.markdown("**Panel Ridge (state × year): walk-forward overall metrics**")
+        r_df = pd.DataFrame([
+            {"model": "Panel Ridge(alpha=1.0)", **ridge_meta.get("overall_ridge", {})},
+            {"model": "Naive (lag median)", **ridge_meta.get("overall_naive", {})},
+        ])
         st.dataframe(r_df, width="stretch")
 
         st.markdown("**Top 10 states — Ridge nominal forecast 2026**")
-        show_cols = [
-            "state_code",
-            "area_title",
-            "nominal_2025",
-            "forecast_nominal_2026",
-            "implied_yoy_pct",
-        ]
+        show_cols = ["state_code", "area_title", "nominal_2025", "forecast_nominal_2026", "implied_yoy_pct"]
         show_cols = [c for c in show_cols if c in ridge_df.columns]
         st.dataframe(ridge_df[show_cols].head(10), width="stretch")
 
@@ -505,9 +520,8 @@ with tab_ml:
             "because aggregation smooths idiosyncratic state shocks and small-sample volatility."
         )
     else:
-        st.info(
-            "Run `python machine_learning/panel_ridge.py` to generate panel forecast artifacts."
-        )
+        st.info("Run `python machine_learning/panel_ridge.py` to generate panel forecast artifacts.")
+
 
 with tab_onet:
     st.subheader("AI Task Exposure (O*NET Tasks, experimental proxy)")
