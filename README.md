@@ -17,6 +17,28 @@ Key insights (2025, real 2025 USD):
 - **Education Context (v2.2):** Pearson correlation between state-level Bachelor's+ share (Census ACS 2023) and Data Scientists' 2025 real median wage is **0.661** (Master's+ share: **0.574**); n=49 states. Highest Bachelor's+ shares: DC (0.636), MA (0.466), CO (0.447) — see the Education Context tab in the live demo.
 - **Engineering Occupations Benchmark (v2.5):** using the same rule-based scoring across 22 engineering occupations (884 O*NET tasks), all 22 fall below Data Scientists (0.436). Top: Aerospace Engineers 0.429, Computer Hardware Engineers 0.350; Civil Engineers 0.291 (rank 6/22); lowest: Agricultural Engineers 0.129. Central for infrastructure use cases (Civil).
 
+## 📸 Screenshots
+
+### Trend & Overview — Real vs Nominal wage (2021–2025)
+![Trend and Overview](docs/figures/01_trend.png)
+
+### State Comparison — Top 20 states by real median wage (2025)
+![State Comparison](docs/figures/02_state_comparison.png)
+
+### SQL Analytics — Market structure: Employment vs Real Median wage
+![SQL Analytics Scatter](docs/figures/03_sql_scatter.png)
+
+### Forecast & ML — ETS 2026 forecast with 95% prediction interval
+![Forecast and ML](docs/figures/04_forecast_band.png)
+
+### AI Task Exposure — Peer Professions Benchmark (Data Scientists rank 2/11)
+![AI Task Exposure Peer Benchmark](docs/figures/05_ai_exposure.png)
+
+### Education Context — Bachelor's+ share vs Real Median wage (r = 0.661)
+![Education Context](docs/figures/06_education.png)
+
+---
+
 ## Architecture
 See [docs/architecture_diagram.md](docs/architecture_diagram.md) for the Mermaid data flow diagram.
 
