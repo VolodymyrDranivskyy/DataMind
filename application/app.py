@@ -1,5 +1,6 @@
 ﻿import json
 import sqlite3
+from datetime import datetime
 from pathlib import Path
 import pandas as pd
 import altair as alt
@@ -37,6 +38,54 @@ def csv_download_button(df, label, filename, key):
         key=key,
         help="Download the table as UTF-8 CSV (Excel-compatible).",
     )
+
+
+
+@st.cache_data(ttl=3600)
+def load_lineage(db_sig: tuple) -> pd.DataFrame:
+    """Load latest ETL lineage entries."""
+    conn = get_conn()
+    try:
+        df = pd.read_sql_query(
+            """
+            SELECT dl.lineage_id, ds.source_name, ds.dataset_code,
+                   dl.transformation, dl.run_timestamp, dl.rows_affected, dl.notes
+            FROM data_lineage dl
+            LEFT JOIN dim_source ds ON ds.source_id = dl.source_id
+            ORDER BY dl.run_timestamp DESC, dl.lineage_id DESC
+            LIMIT 20
+            """,
+            conn,
+        )
+    except Exception:
+        df = pd.DataFrame()
+    conn.close()
+    return df
+
+
+def latest_retrieval_date(lineage_df: pd.DataFrame) -> str:
+    if lineage_df.empty:
+        return "N/A"
+    val = lineage_df.iloc[0]["run_timestamp"]
+    return str(val)[:10] if val else "N/A"
+
+
+def provenance_footer(sources, reference_period, unit, soc_code="15-2051",
+                      retrieved=None, url=None, extra_note=None):
+    """Compact provenance footer: source, period, unit, SOC, retrieved date."""
+    parts = [
+        f"**Source:** {', '.join(sources)}",
+        f"**Period:** {reference_period}",
+        f"**Unit:** {unit}",
+        f"**SOC:** {soc_code}",
+        f"**Retrieved:** {retrieved or 'N/A'}",
+    ]
+    line = " · ".join(parts)
+    if url:
+        line += f" · [source]({url})"
+    st.caption(line)
+    if extra_note:
+        st.caption(f"ℹ️ {extra_note}")
 
 
 def style_chart(chart):
@@ -208,6 +257,21 @@ def load_ml_artifacts():
     return ets_df, ets_meta, ridge_meta, ridge_df
 
 
+lineage = load_lineage(DB_SIG)
+with st.sidebar:
+    st.markdown("### Data Sources & Lineage")
+    st.markdown(f"**Last ETL run:** `{latest_retrieval_date(lineage)}`")
+    with st.expander("Sources"):
+        st.markdown(
+            "- **BLS OEWS** — State wage + employment (2019–2025)\n"
+            "- **BLS CPI-U** `CUUR0000SA0` — Inflation adjustment\n"
+            "- **O*NET 31.1** — Task Statements (15-2051 + 11 peers + 22 engineering)\n"
+            "- **Census ACS 2023** — B15003 Education\n"
+        )
+    with st.expander("Lineage details"):
+        st.dataframe(lineage, width="stretch")
+    st.divider()
+
 include_broader = st.sidebar.checkbox(
     "Include 2019–2020 (SOC 15-2098, broader proxy)",
     value=False,
@@ -347,6 +411,16 @@ with tab_trend:
         )
 
 
+    provenance_footer(
+        sources=["BLS OEWS State", "BLS CPI-U (annual avg)"],
+        reference_period="2019–2025" if include_broader else "2021–2025",
+        unit="USD/year (2025-adjusted)",
+        soc_code="15-2051" + (" (15-2098 for 2019–2020)" if include_broader else ""),
+        retrieved=latest_retrieval_date(lineage),
+        url="https://www.bls.gov/oes/",
+    )
+
+
 # ---------------- State Comparison ----------------
 with tab_compare:
     st.subheader(f"State Comparison ({last_year})")
@@ -397,6 +471,16 @@ with tab_compare:
             state_tbl, "Download state comparison CSV",
             f"datamind_state_comparison_{last_year}.csv", "dl_state_compare",
         )
+
+
+    provenance_footer(
+        sources=["BLS OEWS State", "BLS CPI-U"],
+        reference_period=f"{last_year}",
+        unit="USD/year (2025-adjusted) · employment: persons",
+        soc_code="15-2051",
+        retrieved=latest_retrieval_date(lineage),
+        url="https://www.bls.gov/oes/",
+    )
 
 
 # ---------------- SQL Analytics ----------------
@@ -499,6 +583,16 @@ with tab_sql:
                 gap_top, "Download mean–median gaps CSV",
                 f"datamind_mean_median_gaps_{last_year}.csv", "dl_gap",
             )
+
+
+    provenance_footer(
+        sources=["BLS OEWS State (2021–2025)", "BLS CPI-U (base 2025)"],
+        reference_period="2021–2025 actuals → 2026 forecast",
+        unit="USD/year (nominal)",
+        soc_code="15-2051",
+        retrieved=latest_retrieval_date(lineage),
+        extra_note="Walk-forward validation; RMSE-based 95% PI (t_crit=3.18, df≈3).",
+    )
 
 
 # ---------------- Forecast & ML ----------------
@@ -637,6 +731,17 @@ with tab_ml:
         st.info(
             "Run `python machine_learning/panel_ridge.py` to generate panel forecast artifacts."
         )
+
+
+    provenance_footer(
+        sources=["O*NET Task Statements (15-2051)", "O*NET peers (11) + engineering (22)"],
+        reference_period="O*NET 31.1 (latest)",
+        unit="Exposure score [0, 1]",
+        soc_code="15-2051 · peers · engineering",
+        retrieved=latest_retrieval_date(lineage),
+        url="https://www.onetcenter.org/database.html",
+        extra_note="Experimental rule-based proxy (Felten 2021 / Eloundou 2023). NOT a job-disappearance prediction.",
+    )
 
 
 # ---------------- AI Task Exposure ----------------
@@ -846,6 +951,17 @@ with tab_onet:
                 )
 
 
+    provenance_footer(
+        sources=["Census ACS 5-year 2023 (B15003)", "BLS OEWS State (2025)"],
+        reference_period="2023 education · 2025 wages",
+        unit="Share of population 25+ · USD/year (2025-adjusted)",
+        soc_code="15-2051",
+        retrieved=latest_retrieval_date(lineage),
+        url="https://www.census.gov/data/developers/data-sets/acs-5year.html",
+        extra_note="Associational, not causal (Data Scientists are part of educated population).",
+    )
+
+
 # ---------------- Education Context ----------------
 with tab_edu:
     st.subheader("Education Context (Census ACS 2023) vs Real Wages (2025)")
@@ -921,4 +1037,13 @@ with tab_dq:
             st.json(meta["raw_files"])
     st.caption(
         "Suppressed values are stored as NULL in fact_salary with value_status='suppressed'."
+    )
+
+    provenance_footer(
+        sources=["BLS OEWS State", "BLS CPI-U", "O*NET 31.1", "Census ACS 2023"],
+        reference_period="2019–2025",
+        unit="Cell counts · % suppressed",
+        soc_code="15-2051",
+        retrieved=latest_retrieval_date(lineage),
+        extra_note="Suppressed values stored as NULL with value_status='suppressed'; never imputed to 0 or mean.",
     )
