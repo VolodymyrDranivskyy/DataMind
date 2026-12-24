@@ -1027,22 +1027,69 @@ with tab_edu:
 # ---------------- Data Quality ----------------
 with tab_dq:
     st.subheader("Data Quality & Lineage")
+
+    # --- DQ Summary Metrics ---
+    latest_run = latest_retrieval_date(lineage)
+    years_covered = sorted(dq["year"].tolist()) if not dq.empty else []
+    years_str = f"{min(years_covered)}–{max(years_covered)}" if years_covered else "N/A"
+    total_suppressed = int(dq["suppressed_rows"].sum()) if not dq.empty else 0
+    total_top_coded = int(dq["top_coded_rows"].sum()) if not dq.empty else 0
+    total_rows = int(dq["total_rows"].sum()) if not dq.empty else 0
+    suppress_pct_overall = (100.0 * total_suppressed / total_rows) if total_rows > 0 else 0.0
+
+    mc1, mc2, mc3, mc4 = st.columns(4)
+    mc1.metric("Data as of", latest_run)
+    mc2.metric("Years covered", years_str)
+    mc3.metric("Total rows in fact_salary", f"{total_rows:,}")
+    mc4.metric("Suppressed / top-coded cells", f"{total_suppressed} / {total_top_coded}")
+    st.caption(
+        f"Overall suppressed share: **{suppress_pct_overall:.2f}%** "
+        f"({total_suppressed} of {total_rows:,} fact_salary cells). "
+        "Suppressed values are stored as NULL with value_status='suppressed' - never imputed to 0 or mean."
+    )
+
+    st.markdown("**Year-by-year data quality breakdown**")
     st.dataframe(dq, width="stretch")
     csv_download_button(
         dq, "Download DQ report CSV",
         "datamind_data_quality_report.csv", "dl_dq",
     )
-    if meta.get("raw_files"):
-        with st.expander("RAW files and SHA256"):
-            st.json(meta["raw_files"])
-    st.caption(
-        "Suppressed values are stored as NULL in fact_salary with value_status='suppressed'."
+
+    st.divider()
+    st.markdown("**ETL Lineage (last 20 runs)**")
+    if not lineage.empty:
+        st.dataframe(lineage, width="stretch")
+        csv_download_button(
+            lineage, "Download lineage CSV",
+            "datamind_etl_lineage.csv", "dl_lineage",
+        )
+    else:
+        st.info("No lineage records found in data_lineage table.")
+
+    st.divider()
+    st.markdown("**Official Data Sources**")
+    st.markdown(
+        """
+| Source | Dataset | Period | URL |
+|---|---|---|---|
+| BLS OEWS State | Wage + employment by occupation x geography | 2019-2025 | https://www.bls.gov/oes/tables.htm |
+| BLS CPI-U (CUUR0000SA0) | Inflation adjustment (annual avg) | 2019-2025 | https://www.bls.gov/cpi/ |
+| O*NET 31.1 | Task Statements (15-2051 + 11 peers + 22 engineering) | latest | https://www.onetcenter.org/database.html |
+| Census ACS 2023 | B15003 Educational Attainment | 2023 | https://www.census.gov/data/developers/data-sets/acs-5year.html |
+| BLS Public Data API v2 | CPI series | 2019-2025 | https://www.bls.gov/developers/ |
+        """
     )
+
+    with st.expander("RAW files and SHA256 (integrity check)"):
+        if meta.get("raw_files"):
+            st.json(meta["raw_files"])
+        else:
+            st.info("No RAW file metadata found.")
 
     provenance_footer(
         sources=["BLS OEWS State", "BLS CPI-U", "O*NET 31.1", "Census ACS 2023"],
-        reference_period="2019–2025",
-        unit="Cell counts · % suppressed",
+        reference_period="2019-2025",
+        unit="Cell counts - % suppressed",
         soc_code="15-2051",
         retrieved=latest_retrieval_date(lineage),
         extra_note="Suppressed values stored as NULL with value_status='suppressed'; never imputed to 0 or mean.",
