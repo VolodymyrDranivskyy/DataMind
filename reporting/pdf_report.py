@@ -8,6 +8,7 @@ Sprint 3.3 will integrate into Streamlit UI.
 """
 import argparse
 import sqlite3
+import sys
 from datetime import date
 from pathlib import Path
 
@@ -32,6 +33,8 @@ from reportlab.pdfbase.pdfmetrics import registerFontFamily
 import matplotlib
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 DB_PATH = ROOT / "database" / "datamind.db"
 BASE_YEAR = 2025
 OCC_CODE = "15-2051"
@@ -250,7 +253,7 @@ def build_pdf(output_path: Path, state_focus: str = "Washington") -> Path:
     conn.close()
 
     # Generate charts (Sprint 3.2)
-    from charts import generate_all_charts
+    from reporting.charts import generate_all_charts
     charts_dir = ROOT / "reporting" / "charts_cache"
     charts = generate_all_charts(charts_dir)
 
