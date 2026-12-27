@@ -17,6 +17,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm
 from reportlab.platypus import (
+    Image,
     PageBreak,
     Paragraph,
     SimpleDocTemplate,
@@ -24,6 +25,7 @@ from reportlab.platypus import (
     Table,
     TableStyle,
 )
+from PIL import Image as PILImage
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfbase.pdfmetrics import registerFontFamily
@@ -227,15 +229,30 @@ def _build_sources_table() -> Table:
     ]))
     return table
 
+def _image_flowable(path: Path, width_cm: float = 16) -> Image:
+    """Create an Image flowable preserving aspect ratio."""
+    with PILImage.open(path) as pim:
+        w, h = pim.size
+    aspect = h / w
+    width = width_cm * cm
+    height = width * aspect
+    return Image(str(path), width=width, height=height)
+
+
 
 def build_pdf(output_path: Path, state_focus: str = "Washington") -> Path:
-    """Generate a PDF report (Sprint 3.1: skeleton without charts)."""
+    """Generate a PDF report with charts (Sprint 3.2)."""
     _register_fonts()
     conn = _conn()
     metrics = get_key_metrics(conn)
     proxy = get_national_proxy(conn)
     state_row = get_state_row(conn, state_focus)
     conn.close()
+
+    # Generate charts (Sprint 3.2)
+    from charts import generate_all_charts
+    charts_dir = ROOT / "reporting" / "charts_cache"
+    charts = generate_all_charts(charts_dir)
 
     styles = _make_styles()
     doc = SimpleDocTemplate(
@@ -311,6 +328,48 @@ def build_pdf(output_path: Path, state_focus: str = "Washington") -> Path:
         "https://datamind-analytics.streamlit.app</i>",
         styles["small"],
     ))
+
+        # --- Market Overview (charts) ---
+    story.append(PageBreak())
+    story.append(Paragraph("Market Overview — Real vs Nominal wage", styles["h1"]))
+    story.append(Paragraph(
+        "Nominal wages for Data Scientists grew ~26% over 2021–2025, "
+        "but CPI-U rose ~25.9% over the same period, so real purchasing power "
+        "stayed roughly flat (~$120k).",
+        styles["body"],
+    ))
+    story.append(Spacer(1, 0.3 * cm))
+    story.append(_image_flowable(charts["trend"], width_cm=16))
+    story.append(Spacer(1, 0.5 * cm))
+    story.append(Paragraph(f"Top 15 states — Real Median wage ({BASE_YEAR})", styles["h2"]))
+    story.append(_image_flowable(charts["state_comparison"], width_cm=16))
+
+    # --- Forecast & AI Task Exposure ---
+    story.append(PageBreak())
+    story.append(Paragraph("Forecast &amp; AI Task Exposure", styles["h1"]))
+    story.append(Paragraph(
+        "ETS Damped Holt forecast for 2026: WAPE 1.40% vs 3.23% Naive baseline. "
+        "AI Task Exposure: Data Scientists rank 2/11 among tech/quant peers "
+        "(mean base 0.436); all 22 engineering professions fall below.",
+        styles["body"],
+    ))
+    story.append(Spacer(1, 0.3 * cm))
+    story.append(_image_flowable(charts["forecast"], width_cm=16))
+    story.append(Spacer(1, 0.4 * cm))
+    story.append(_image_flowable(charts["ai_exposure"], width_cm=16))
+
+    # --- Education Context ---
+    story.append(PageBreak())
+    story.append(Paragraph("Education Context", styles["h1"]))
+    story.append(Paragraph(
+        "Pearson r = 0.661 between state-level Bachelor's+ share "
+        "(Census ACS 2023) and 2025 real median wage (r = 0.574 for Master's+; "
+        "n = 49 states). Correlation is associational, not causal.",
+        styles["body"],
+    ))
+    story.append(Spacer(1, 0.3 * cm))
+    story.append(_image_flowable(charts["education"], width_cm=16))
+
 
     # --- Methodology & Limitations ---
     story.append(PageBreak())
