@@ -98,13 +98,15 @@
 - Results: n=49 states (1 state suppressed in 2025 BLS OEWS); Pearson r = 0.661 (Bachelor's+ share vs real median 2025), r = 0.574 (Master's+ share vs real median 2025).
 - Caveat: correlation is associational, not causal (Data Scientists are themselves part of the educated population; agglomeration effects).
 
-## 12. Test-Retest Reliability (v2.3, in progress)
+## 12. Test-Retest Reliability of Human AI Exposure Judgment (v2.7)
 
 - Method: solo-researcher intra-rater reliability via repeated measurement (alternative to Cohen's Kappa for single annotator).
 - Sample: 30 O*NET Data Scientist tasks (random seed=42).
 - Procedure: rater_round1 marked on day 0; rater_round2 marked after 7-day interval without seeing round1 or exposure_base.
 - Metrics: Spearman rank correlation and ICC(2,1).
-- Results: pending rater_round2 (7-day wait). Will be populated via machine_learning/reliability.py --evaluate.
+- Results: Spearman ρ = 0.326 (p = 0.079), ICC(2,1) = 0.145 — **poor** reliability per Koo & Li (2016).
+- **Interpretation:** Human subjective judgment of AI task exposure has weak intra-rater reliability — the same annotator gives substantially different scores after 7 days. This supports using a deterministic rule-based lexical baseline (reproducible by construction: same input → same output) rather than pure human annotation for the exposure scoring.
+- **Implication for future work:** Better anchored rubric (explicit examples per score level), inter-rater reliability with 2+ annotators, or combining rule-based + LLM-assisted annotation.
 
 ## 13. Engineering Occupations AI Exposure Benchmark (v2.5)
 
