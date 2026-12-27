@@ -482,92 +482,135 @@ with tab_compare:
         retrieved=latest_retrieval_date(lineage),
         url="https://www.bls.gov/oes/",
     )
-# ---------------- Compare States (Sprint 2.1) ----------------
+# ---------------- Compare States (Sprint 2.2 simplified) ----------------
 with tab_compare_states:
     st.subheader("Compare Two States — Side-by-Side Analysis")
     st.caption(
-        "Deep-dive comparison of two states: real wages (median), year-over-year dynamics "
-        "(2021→2025), and employment."
+        "Deep-dive comparison: real wages (median and mean), employment, "
+        "year-over-year dynamics (2021–2025), and delta table."
     )
 
     all_states = sorted(sal_med["area_title"].dropna().unique().tolist())
     cA, cB = st.columns(2)
     default_A = "Washington" if "Washington" in all_states else all_states[0]
     default_B = "California" if "California" in all_states else all_states[min(1, len(all_states) - 1)]
-    state_A = cA.selectbox(
-        "State A", all_states,
-        index=all_states.index(default_A),
-        key="cmp_state_a",
-    )
-    state_B = cB.selectbox(
-        "State B", all_states,
-        index=all_states.index(default_B),
-        key="cmp_state_b",
-    )
+    state_A = cA.selectbox("State A", all_states, index=all_states.index(default_A), key="cmp_state_a")
+    state_B = cB.selectbox("State B", all_states, index=all_states.index(default_B), key="cmp_state_b")
 
     if state_A == state_B:
         st.warning("Please select two different states.")
     else:
-        df_A = sal_med[sal_med["area_title"] == state_A].sort_values("year").copy()
-        df_B = sal_med[sal_med["area_title"] == state_B].sort_values("year").copy()
+        sal_A = sal[sal["area_title"] == state_A]
+        sal_B = sal[sal["area_title"] == state_B]
 
-        latest_A = df_A[df_A["year"] == last_year]
-        latest_B = df_B[df_B["year"] == last_year]
+        def _latest(df, measure, year):
+            if df.empty:
+                return None
+            sub = df[(df["year"] == year) & (df["measure"] == measure)]
+            if sub.empty:
+                return None
+            v = sub[f"real_estimate_{BASE_YEAR}"].iloc[0]
+            return float(v) if pd.notna(v) else None
 
-        med_A = float(latest_A[f"real_estimate_{BASE_YEAR}"].iloc[0]) if not latest_A.empty else None
-        med_B = float(latest_B[f"real_estimate_{BASE_YEAR}"].iloc[0]) if not latest_B.empty else None
-        delta_med = (med_A - med_B) if (med_A is not None and med_B is not None) else None
-        pct_med = (100.0 * delta_med / med_B) if (delta_med is not None and med_B) else None
+        med_A = _latest(sal_A, "a_median", last_year)
+        med_B = _latest(sal_B, "a_median", last_year)
+        mean_A = _latest(sal_A, "a_mean", last_year)
+        mean_B = _latest(sal_B, "a_mean", last_year)
 
-        st.markdown(f"### {state_A} vs {state_B} — Real Median wage ({last_year})")
+        emp_A_rows = emp[(emp["area_title"] == state_A) & (emp["year"] == last_year)]
+        emp_B_rows = emp[(emp["area_title"] == state_B) & (emp["year"] == last_year)]
+        emp_A = int(emp_A_rows["employment"].iloc[0]) if not emp_A_rows.empty and pd.notna(emp_A_rows["employment"].iloc[0]) else None
+        emp_B = int(emp_B_rows["employment"].iloc[0]) if not emp_B_rows.empty and pd.notna(emp_B_rows["employment"].iloc[0]) else None
+
+        st.markdown(f"### {state_A} vs {state_B} — {last_year} snapshot")
+
         col1, col2, col3 = st.columns(3)
-        col1.metric(f"{state_A}", f"${med_A:,.0f}" if med_A is not None else "N/A")
-        col2.metric(f"{state_B}", f"${med_B:,.0f}" if med_B is not None else "N/A")
-        if delta_med is not None:
-            sign = "+" if delta_med >= 0 else ""
-            delta_str = f"{sign}${delta_med:,.0f}"
-            pct_str = f"{sign}{pct_med:.1f}%" if pct_med is not None else None
-            col3.metric(f"Δ ({state_A} − {state_B})", delta_str, pct_str)
+        col1.metric(f"{state_A} — Real Median", f"${med_A:,.0f}" if med_A else "N/A")
+        col2.metric(f"{state_B} — Real Median", f"${med_B:,.0f}" if med_B else "N/A")
+        if med_A is not None and med_B is not None and med_B:
+            delta = med_A - med_B
+            delta_str = f"{'+' if delta >= 0 else '-'}${abs(delta):,.0f}"
+            pct = 100.0 * delta / med_B
+            pct_str = f"{'+' if pct >= 0 else '-'}{abs(pct):.1f}%"
+            col3.metric("Delta (A − B)", delta_str, pct_str)
         else:
-            col3.metric("Δ (A − B)", "N/A")
+            col3.metric("Delta (A − B)", "N/A")
+
+        rows = []
+        for key, label in [("a_median", "Real Median"), ("a_mean", "Real Mean")]:
+            vA = _latest(sal_A, key, last_year)
+            vB = _latest(sal_B, key, last_year)
+            d = (vA - vB) if (vA is not None and vB is not None) else None
+            p = (100.0 * d / vB) if (d is not None and vB) else None
+            rows.append({"Metric": label, state_A: vA, state_B: vB, "Delta (A − B)": d, "Delta %": p})
+        d_emp = (emp_A - emp_B) if (emp_A is not None and emp_B is not None) else None
+        p_emp = (100.0 * d_emp / emp_B) if (d_emp is not None and emp_B) else None
+        rows.append({"Metric": "Employment (2025)", state_A: emp_A, state_B: emp_B, "Delta (A − B)": d_emp, "Delta %": p_emp})
+
+        cmp_df = pd.DataFrame(rows)
+
+        st.markdown("**All metrics side-by-side (2025, real 2025-adjusted)**")
+        cmp_display = cmp_df.copy()
+        for col_name in [state_A, state_B, "Delta (A − B)"]:
+            cmp_display[col_name] = cmp_display[col_name].apply(lambda x: f"{x:,.0f}" if pd.notna(x) else "N/A")
+        cmp_display["Delta %"] = cmp_display["Delta %"].apply(lambda x: f"{x:+.1f}%" if pd.notna(x) else "N/A")
+        st.dataframe(cmp_display, width="stretch")
+        csv_download_button(
+            cmp_df,
+            f"Download {state_A} vs {state_B} comparison CSV",
+            f"datamind_compare_{state_A[:15].replace(' ', '_')}_vs_{state_B[:15].replace(' ', '_')}.csv",
+            "dl_compare",
+        )
 
         st.markdown("**Real Median wage trajectory (2021–2025)**")
+        df_A_med = sal_A[sal_A["measure"] == "a_median"].sort_values("year")
+        df_B_med = sal_B[sal_B["measure"] == "a_median"].sort_values("year")
         long_df = pd.concat(
-            [df_A.assign(state=state_A), df_B.assign(state=state_B)],
+            [df_A_med.assign(state=state_A), df_B_med.assign(state=state_B)],
             ignore_index=True,
-        )
-        long_df = long_df[["year", "state", f"real_estimate_{BASE_YEAR}"]].rename(
+        )[["year", "state", f"real_estimate_{BASE_YEAR}"]].rename(
             columns={f"real_estimate_{BASE_YEAR}": "RealMedian"}
         )
-
         line = (
             alt.Chart(long_df)
             .mark_line(point=True, strokeWidth=2.5)
             .encode(
                 x=alt.X("year:O", title="Year"),
                 y=alt.Y("RealMedian:Q", title="Real Median wage (USD 2025-adjusted)"),
-                color=alt.Color("state:N", title="State"),
-                tooltip=[
-                    "year:O", "state:N",
-                    alt.Tooltip("RealMedian:Q", format=",.0f"),
-                ],
+                color=alt.Color(
+                    "state:N",
+                    title="State",
+                    legend=alt.Legend(
+                        orient="top",
+                        direction="horizontal",
+                        labelLimit=300,
+                    ),
+                ),
+                tooltip=["year:O", "state:N", alt.Tooltip("RealMedian:Q", format=",.0f")],
             )
         )
         st.altair_chart(style_chart(line).properties(height=360), width="stretch")
 
-        st.markdown("**Year-over-year change (first → last year)**")
+        st.markdown("**Real Median: first → last year (Delta %)**")
         c1, c2 = st.columns(2)
-        for state, df_s, col in [(state_A, df_A, c1), (state_B, df_B, c2)]:
-            if not df_s.empty and len(df_s) >= 2:
+        for state, df_s, col in [(state_A, df_A_med, c1), (state_B, df_B_med, c2)]:
+            if len(df_s) >= 2:
                 first_val = float(df_s.iloc[0][f"real_estimate_{BASE_YEAR}"])
                 last_val = float(df_s.iloc[-1][f"real_estimate_{BASE_YEAR}"])
                 pct = 100.0 * (last_val - first_val) / first_val if first_val else 0.0
                 sign = "+" if pct >= 0 else ""
-                col.metric(
-                    state,
-                    f"${first_val:,.0f} → ${last_val:,.0f}",
-                    f"{sign}{pct:.1f}%",
-                )
+                col.metric(state, f"${first_val:,.0f} → ${last_val:,.0f}", f"{sign}{pct:.1f}%")
+
+        provenance_footer(
+            sources=["BLS OEWS State", "BLS CPI-U", "BLS OEWS Employment"],
+            reference_period=f"2021–{last_year}",
+            unit="USD/year (2025-adjusted) · employment: persons",
+            soc_code="15-2051",
+            retrieved=latest_retrieval_date(lineage),
+            url="https://www.bls.gov/oes/",
+        )
+
+
 
 
 
