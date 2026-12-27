@@ -63,6 +63,28 @@ def load_lineage(db_sig: tuple) -> pd.DataFrame:
     return df
 
 
+@st.cache_data(ttl=3600, show_spinner=False)
+def generate_pdf_report(state_name: str) -> bytes:
+    """Generate PDF bytes for a given focus state (cached by state + 1h TTL)."""
+    import sys
+    import tempfile
+
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from reporting.pdf_report import build_pdf
+
+    with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as f:
+        tmp_path = Path(f.name)
+    try:
+        build_pdf(tmp_path, state_focus=state_name)
+        return tmp_path.read_bytes()
+    finally:
+        if tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except Exception:
+                pass
+
 def latest_retrieval_date(lineage_df: pd.DataFrame) -> str:
     if lineage_df.empty:
         return "N/A"
@@ -292,6 +314,49 @@ sal_mean = sal[sal["measure"] == "a_mean"].dropna(subset=[f"real_estimate_{BASE_
 years = sorted(sal_med["year"].unique().tolist())
 last_year = max(years)
 last_df = sal_med[sal_med["year"] == last_year].copy()
+
+
+
+with st.sidebar:
+    st.divider()
+    with st.expander("📄 Download PDF Report"):
+        st.caption(
+            "7-page PDF with 5 charts (Trend, State comparison, Forecast, "
+            "AI Exposure, Education), executive summary, methodology, and full sources."
+        )
+        pdf_state_options = sorted(sal_med["area_title"].dropna().unique().tolist())
+        default_pdf_idx = (
+            pdf_state_options.index("Washington")
+            if "Washington" in pdf_state_options
+            else 0
+        )
+        pdf_focus_state = st.selectbox(
+            "Focus state",
+            pdf_state_options,
+            index=default_pdf_idx,
+            key="pdf_focus_state",
+        )
+        if st.button(
+            "Generate PDF Report (~5-10s)",
+            key="pdf_gen_btn",
+            use_container_width=True,
+        ):
+            with st.spinner("Generating PDF with 5 charts..."):
+                try:
+                    pdf_bytes = generate_pdf_report(pdf_focus_state)
+                    st.session_state["pdf_bytes"] = pdf_bytes
+                    st.session_state["pdf_focus_saved"] = pdf_focus_state
+                except Exception as e:
+                    st.error(f"PDF generation failed: {e}")
+        if "pdf_bytes" in st.session_state:
+            st.download_button(
+                label=f"⬇ Download {st.session_state['pdf_focus_saved']} report (.pdf)",
+                data=st.session_state["pdf_bytes"],
+                file_name=f"datamind_report_{st.session_state['pdf_focus_saved'].replace(' ', '_')}.pdf",
+                mime="application/pdf",
+                key="pdf_dl_btn",
+                use_container_width=True,
+            )
 
 st.title("DataMind — Data Scientists (SOC 15-2051)")
 st.caption(
