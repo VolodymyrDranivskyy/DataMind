@@ -759,7 +759,28 @@ with tab_compare_professions:
     if multi_occ.empty:
         st.info("No multi-occupation data loaded. Run `clean_data_multi.py` + `load_to_db.py`.")
     else:
-        occ_pairs = multi_occ[["occ_code", "occ_title"]].drop_duplicates().sort_values("occ_title").values.tolist()
+                # Category filter (Sprint 4.3b)
+        def _occ_category(occ_code: str) -> str:
+            if occ_code.startswith("15-"):
+                return "Tech & Quant"
+            if occ_code.startswith("17-"):
+                return "Engineering"
+            return "Other"
+
+        category_filter = st.radio(
+            "Filter by category",
+            ["All", "Tech & Quant", "Engineering"],
+            horizontal=True,
+            key="cmp_prof_category_filter",
+        )
+
+        all_occ_pairs = multi_occ[["occ_code", "occ_title"]].drop_duplicates().sort_values("occ_title")
+        if category_filter != "All":
+            all_occ_pairs = all_occ_pairs[
+                all_occ_pairs["occ_code"].apply(_occ_category) == category_filter
+            ]
+
+        occ_pairs = all_occ_pairs.values.tolist()
         label_map = {f"{t} ({c})": c for c, t in occ_pairs}
         labels = list(label_map.keys())
 
@@ -768,6 +789,8 @@ with tab_compare_professions:
         for target_code in ["15-2051", "15-1252", "17-2051"]:
             match = [l for l, c in label_map.items() if c == target_code]
             default_labels.append(match[0] if match else labels[0])
+
+
 
         c1, c2, c3 = st.columns(3)
         prof_1 = c1.selectbox(

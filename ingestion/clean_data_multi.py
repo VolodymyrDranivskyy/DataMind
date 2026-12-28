@@ -21,18 +21,44 @@ META_JSON = ROOT / "data" / "staging" / "multi_occupation_trends_meta.json"
 CPI_CSV = ROOT / "data" / "staging" / "cpi_annual.csv"
 BASE_YEAR_TARGET = 2025
 
-# Occupations for cross-comparison (peer + engineering + baseline)
+# Occupations for cross-comparison (33 total: 11 tech/quant + 22 engineering)
+# All have pre-computed AI exposure in onet_task_peers + onet_task_engineering.
 OCCUPATIONS = {
+    # --- Tech & Quant (11, matches onet_task_peers) ---
     "15-2051": "Data Scientists",
     "15-2041": "Statisticians",
+    "15-2031": "Operations Research Analysts",
+    "15-2021": "Mathematicians",
+    "15-2011": "Actuaries",
     "15-1252": "Software Developers",
     "15-1211": "Computer Systems Analysts",
-    "15-2031": "Operations Research Analysts",
-    "17-2051": "Civil Engineers",
-    "17-2141": "Mechanical Engineers",
-    "17-2071": "Electrical Engineers",
-    "17-2061": "Computer Hardware Engineers",
+    "15-1212": "Information Security Analysts",
+    "15-1221": "Computer and Information Research Scientists",
+    "15-1253": "Software QA Analysts and Testers",
+    "15-1255": "Web and Digital Interface Designers",
+    # --- Engineering (22, matches onet_task_engineering) ---
     "17-2011": "Aerospace Engineers",
+    "17-2021": "Agricultural Engineers",
+    "17-2031": "Bioengineers and Biomedical Engineers",
+    "17-2041": "Chemical Engineers",
+    "17-2051": "Civil Engineers",
+    "17-2061": "Computer Hardware Engineers",
+    "17-2071": "Electrical Engineers",
+    "17-2072": "Electronics Engineers, Except Computer",
+    "17-2081": "Environmental Engineers",
+    "17-2111": "Health and Safety Engineers",
+    "17-2112": "Industrial Engineers",
+    "17-2121": "Marine Engineers and Naval Architects",
+    "17-2131": "Materials Engineers",
+    "17-2141": "Mechanical Engineers",
+    "17-2151": "Mining and Geological Engineers",
+    "17-2161": "Nuclear Engineers",
+    "17-2171": "Petroleum Engineers",
+    "17-2199": "Engineers, All Other",
+    "17-3022": "Civil Engineering Technologists and Technicians",
+    "17-3023": "Electrical and Electronic Engineering Technologists and Technicians",
+    "17-3027": "Mechanical Engineering Technologists and Technicians",
+    "17-3029": "Engineering Technologists and Technicians, Except Drafters, All Other",
 }
 
 # We use 2021-2025 (5 years, all in SOC 2018 exact period — no crosswalk needed)
