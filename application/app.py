@@ -23,7 +23,7 @@ REQUIRED_TABLES = {
     "occupation_crosswalk", "fact_salary", "fact_employment",
     "fact_cpi", "fact_education", "data_lineage",
     "onet_task", "onet_task_peers", "onet_task_engineering",
-    "v_real_salary_by_state",
+    "v_real_salary_by_state", "v_salary_by_occupation",
 }
 
 
@@ -62,6 +62,75 @@ def load_lineage(db_sig: tuple) -> pd.DataFrame:
     conn.close()
     return df
 
+
+
+@st.cache_data(ttl=3600)
+def load_multi_occupation(db_sig: tuple) -> pd.DataFrame:
+    """Load multi-occupation salary + employment (2021-2025, 10 occupations)."""
+    conn = get_conn()
+    try:
+        df = pd.read_sql_query(
+            """
+            SELECT
+                v.year,
+                v.occ_code,
+                v.occ_title,
+                v.state_code,
+                v.area_title,
+                v.measure,
+                v.real_estimate_2025,
+                v.value_status,
+                fe.employment
+            FROM v_salary_by_occupation v
+            JOIN dim_geography dg
+              ON dg.state_code = v.state_code AND dg.area_type = 2
+            JOIN dim_occupation do2 ON do2.occ_code = v.occ_code
+            LEFT JOIN fact_employment fe
+              ON fe.date_id = v.year
+             AND fe.geography_id = dg.geography_id
+             AND fe.occupation_id = do2.occupation_id
+             AND fe.value_status = 'ok'
+            WHERE v.year >= 2021
+              AND v.measure IN ('a_median', 'a_mean')
+              AND v.real_estimate_2025 IS NOT NULL
+            """,
+            conn,
+        )
+    except Exception as e:
+        print(f"load_multi_occupation failed: {e}", flush=True)
+        df = pd.DataFrame()
+    conn.close()
+    return df
+
+
+@st.cache_data(ttl=3600)
+def load_multi_occupation_exposure(db_sig: tuple) -> pd.DataFrame:
+    """Load AI exposure for all 10 occupations (union of peers + engineering)."""
+    conn = get_conn()
+    try:
+        df = pd.read_sql_query(
+            """
+            SELECT occ_code, occ_title,
+                   COUNT(*) AS n_tasks,
+                   ROUND(AVG(exposure_base), 3) AS mean_base,
+                   ROUND(AVG(exposure_low), 3) AS mean_low,
+                   ROUND(AVG(exposure_high), 3) AS mean_high
+            FROM (
+                SELECT occ_code, occ_title, exposure_base, exposure_low, exposure_high
+                FROM onet_task_peers
+                UNION ALL
+                SELECT occ_code, occ_title, exposure_base, exposure_low, exposure_high
+                FROM onet_task_engineering
+            )
+            GROUP BY occ_code, occ_title
+            """,
+            conn,
+        )
+    except Exception as e:
+        print(f"load_multi_occupation_exposure failed: {e}", flush=True)
+        df = pd.DataFrame()
+    conn.close()
+    return df
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def generate_pdf_report(state_name: str) -> bytes:
@@ -305,6 +374,8 @@ emp = load_employment(DB_SIG)
 dq = load_dq(DB_SIG)
 onet = load_onet(DB_SIG)
 edu = load_education(DB_SIG)
+multi_occ = load_multi_occupation(DB_SIG)
+multi_occ_exposure = load_multi_occupation_exposure(DB_SIG)
 meta = load_meta()
 ets_df, ets_meta, ridge_meta, ridge_df = load_ml_artifacts()
 
@@ -378,11 +449,12 @@ if not last_df.empty:
 
 st.divider()
 
-tab_trend, tab_compare, tab_compare_states, tab_sql, tab_ml, tab_onet, tab_edu, tab_dq = st.tabs(
+tab_trend, tab_compare, tab_compare_states, tab_compare_professions, tab_sql, tab_ml, tab_onet, tab_edu, tab_dq = st.tabs(
     [
         "Trend & Overview",
         "State Comparison",
         "Compare States",
+        "Compare Professions",
         "SQL Analytics",
         "Forecast & ML",
         "AI Task Exposure",
@@ -674,6 +746,216 @@ with tab_compare_states:
             retrieved=latest_retrieval_date(lineage),
             url="https://www.bls.gov/oes/",
         )
+
+
+# ---------------- Compare Professions (Sprint 4.2, v2.8) ----------------
+with tab_compare_professions:
+    st.subheader("Compare Professions — Side-by-Side Analysis")
+    st.caption(
+        "Cross-occupation comparison: real wages (median, mean), employment, "
+        "AI Task Exposure, and year-over-year dynamics (2021–2025)."
+    )
+
+    if multi_occ.empty:
+        st.info("No multi-occupation data loaded. Run `clean_data_multi.py` + `load_to_db.py`.")
+    else:
+        occ_pairs = multi_occ[["occ_code", "occ_title"]].drop_duplicates().sort_values("occ_title").values.tolist()
+        label_map = {f"{t} ({c})": c for c, t in occ_pairs}
+        labels = list(label_map.keys())
+
+        # Defaults: Data Scientists, Software Developers, Civil Engineers
+        default_labels = []
+        for target_code in ["15-2051", "15-1252", "17-2051"]:
+            match = [l for l, c in label_map.items() if c == target_code]
+            default_labels.append(match[0] if match else labels[0])
+
+        c1, c2, c3 = st.columns(3)
+        prof_1 = c1.selectbox(
+            "Profession 1", labels,
+            index=labels.index(default_labels[0]) if default_labels[0] in labels else 0,
+            key="cmp_prof_1",
+        )
+        prof_2 = c2.selectbox(
+            "Profession 2", labels,
+            index=labels.index(default_labels[1]) if default_labels[1] in labels else 1,
+            key="cmp_prof_2",
+        )
+        prof_3 = c3.selectbox(
+            "Profession 3", labels,
+            index=labels.index(default_labels[2]) if default_labels[2] in labels else 2,
+            key="cmp_prof_3",
+        )
+
+        selected_profs = [
+            (label_map[prof_1], prof_1.split(" (")[0]),
+            (label_map[prof_2], prof_2.split(" (")[0]),
+            (label_map[prof_3], prof_3.split(" (")[0]),
+        ]
+        selected_codes = [p[0] for p in selected_profs]
+
+        if len(set(selected_codes)) < 3:
+            st.warning("Please select 3 different professions.")
+        else:
+            # National proxy per profession (employment-weighted, real median 2025)
+            proxy_by_prof = {}
+            emp_by_prof = {}
+            for code in selected_codes:
+                sub = multi_occ[
+                    (multi_occ["occ_code"] == code)
+                    & (multi_occ["measure"] == "a_median")
+                    & (multi_occ["year"] == last_year)
+                ].dropna(subset=["real_estimate_2025", "employment"])
+                if not sub.empty and sub["employment"].sum() > 0:
+                    proxy_by_prof[code] = float(
+                        (sub["real_estimate_2025"] * sub["employment"]).sum()
+                        / sub["employment"].sum()
+                    )
+                    emp_by_prof[code] = int(sub["employment"].sum())
+
+            st.markdown(f"### {last_year} snapshot — Employment-weighted national proxy (real median)")
+            mc1, mc2, mc3 = st.columns(3)
+            for i, (code, title) in enumerate(selected_profs):
+                metric = proxy_by_prof.get(code)
+                emp_val = emp_by_prof.get(code)
+                col = [mc1, mc2, mc3][i]
+                col.metric(
+                    title,
+                    f"${metric:,.0f}" if metric else "N/A",
+                    f"{emp_val:,} employed" if emp_val else None,
+                )
+
+            st.markdown("**Real Median wage trajectory (2021–2025)**")
+            traj_rows = []
+            for code, title in selected_profs:
+                sub = multi_occ[
+                    (multi_occ["occ_code"] == code)
+                    & (multi_occ["measure"] == "a_median")
+                    & (multi_occ["real_estimate_2025"].notna())
+                ].copy()
+                for yr in sorted(sub["year"].unique()):
+                    yr_sub = sub[sub["year"] == yr].dropna(subset=["employment"])
+                    if not yr_sub.empty and yr_sub["employment"].sum() > 0:
+                        proxy_yr = float(
+                            (yr_sub["real_estimate_2025"] * yr_sub["employment"]).sum()
+                            / yr_sub["employment"].sum()
+                        )
+                        traj_rows.append({
+                            "year": int(yr),
+                            "profession": title,
+                            "proxy_real_median": proxy_yr,
+                        })
+
+            traj_df = pd.DataFrame(traj_rows)
+            if not traj_df.empty:
+                traj_line = (
+                    alt.Chart(traj_df)
+                    .mark_line(point=True, strokeWidth=2.5)
+                    .encode(
+                        x=alt.X("year:O", title="Year"),
+                        y=alt.Y(
+                            "proxy_real_median:Q",
+                            title="Real Median wage, USD 2025-adjusted",
+                        ),
+                        color=alt.Color(
+                            "profession:N",
+                            title="Profession",
+                            legend=alt.Legend(
+                                orient="top",
+                                direction="horizontal",
+                                labelLimit=300,
+                            ),
+                        ),
+                        tooltip=[
+                            "year:O",
+                            "profession:N",
+                            alt.Tooltip("proxy_real_median:Q", format=",.0f"),
+                        ],
+                    )
+                )
+                st.altair_chart(
+                    style_chart(traj_line).properties(height=360),
+                    width="stretch",
+                )
+                st.caption(
+                    "Each line = employment-weighted national proxy for that profession across states."
+                )
+
+            st.markdown("**AI Task Exposure — mean base (0–1)**")
+            if not multi_occ_exposure.empty:
+                exp_rows = []
+                for code, title in selected_profs:
+                    e = multi_occ_exposure[multi_occ_exposure["occ_code"] == code]
+                    if not e.empty:
+                        exp_rows.append({
+                            "Profession": title,
+                            "Mean base": float(e.iloc[0]["mean_base"]),
+                            "Mean low": float(e.iloc[0]["mean_low"]),
+                            "Mean high": float(e.iloc[0]["mean_high"]),
+                            "Tasks": int(e.iloc[0]["n_tasks"]),
+                        })
+                if exp_rows:
+                    exp_df = pd.DataFrame(exp_rows)
+                    exp_bar = (
+                        alt.Chart(exp_df)
+                        .mark_bar()
+                        .encode(
+                            y=alt.Y("Profession:N", sort="-x", title=None),
+                            x=alt.X("Mean base:Q", title="Mean base AI exposure (0–1)"),
+                            color=alt.Color("Profession:N", legend=None),
+                            tooltip=[
+                                "Profession:N",
+                                alt.Tooltip("Mean base:Q", format=".3f"),
+                                "Tasks:Q",
+                            ],
+                        )
+                    )
+                    st.altair_chart(
+                        style_chart(exp_bar).properties(height=180),
+                        width="stretch",
+                    )
+                    st.dataframe(exp_df, width="stretch")
+                else:
+                    st.info("AI exposure data not available for selected professions.")
+            else:
+                st.info("AI exposure data not loaded.")
+
+            st.markdown("**Detailed comparison table (2025 snapshot)**")
+            table_rows = []
+            for code, title in selected_profs:
+                sub_2025 = multi_occ[
+                    (multi_occ["occ_code"] == code) & (multi_occ["year"] == last_year)
+                ]
+                med = sub_2025[sub_2025["measure"] == "a_median"]["real_estimate_2025"].median()
+                mean_val = sub_2025[sub_2025["measure"] == "a_mean"]["real_estimate_2025"].median()
+                proxy = proxy_by_prof.get(code)
+                emp_val = emp_by_prof.get(code)
+                exp = multi_occ_exposure[multi_occ_exposure["occ_code"] == code]
+                exp_base = float(exp.iloc[0]["mean_base"]) if not exp.empty else None
+                table_rows.append({
+                    "Profession": title,
+                    "SOC code": code,
+                    "Real Median (national proxy, 2025)": proxy,
+                    "Real Mean (median of state means)": float(mean_val) if pd.notna(mean_val) else None,
+                    "Employment (2025, total)": emp_val,
+                    "AI Exposure (mean base)": exp_base,
+                })
+            table_df = pd.DataFrame(table_rows)
+            st.dataframe(table_df, width="stretch")
+            csv_download_button(
+                table_df,
+                "Download professions comparison CSV",
+                "datamind_compare_professions.csv",
+                "dl_compare_professions",
+            )
+
+            provenance_footer(
+                sources=["BLS OEWS State", "BLS CPI-U", "O*NET 31.1"],
+                reference_period=f"2021–{last_year}",
+                unit="USD/year (2025-adjusted) · employment: persons · AI exposure [0, 1]",
+                soc_code=", ".join(selected_codes),
+                retrieved=latest_retrieval_date(lineage),
+                url="https://www.bls.gov/oes/",
+            )
 
 
 
