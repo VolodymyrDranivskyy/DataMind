@@ -45,7 +45,7 @@
 - **Why not ARIMA:** only 5 exact annual points (2021–2025); ARIMA is unstable and ADF test underpowered.
 - **National proxy model:** Damped Holt / Exponential Smoothing (no seasonality) with chronological walk-forward validation (train expanding window).
   - ETS WAPE (exact): **1.40%** vs Naive WAPE: **3.23%**.
-  - Forecast 2026: **$123,900** (95% PI: $123,591–$124,192; note that on 5 points in-sample residual PI is optimistic).
+- Forecast 2026: **$123,900** (95% PI: **$118.4k–$129.4k**; walk-forward RMSE-based with t-multiplier, t_crit=3.18, df≈3; in-sample residual PI ($600 wide) rejected as artificially narrow on 5 points).
 - **Panel model:** Ridge regression on `year + OneHot(state_code) + lag_nominal + lag_employment`, walk-forward across states.
   - State-level WAPE is higher (~7.47% Ridge vs 7.00% Naive) due to idiosyncratic state shocks (e.g., WA jump in 2024) and small-sample volatility; aggregation smooths these.
 - **Leakage controls:** chronological splits only; lags use prior years only; no future CPI in nominal forecast.
@@ -98,15 +98,15 @@
 - Results: n=49 states (1 state suppressed in 2025 BLS OEWS); Pearson r = 0.661 (Bachelor's+ share vs real median 2025), r = 0.574 (Master's+ share vs real median 2025).
 - Caveat: correlation is associational, not causal (Data Scientists are themselves part of the educated population; agglomeration effects).
 
-## 12. Test-Retest Reliability of Human AI Exposure Judgment (v2.7)
+## 12. Test-Retest Reliability of AI Exposure Judgment (v2.7)
 
-- Method: solo-researcher intra-rater reliability via repeated measurement (alternative to Cohen's Kappa for single annotator).
-- Sample: 30 O*NET Data Scientist tasks (random seed=42).
-- Procedure: rater_round1 marked on day 0; rater_round2 marked after 7-day interval without seeing round1 or exposure_base.
-- Metrics: Spearman rank correlation and ICC(2,1).
-- Results: Spearman ρ = 0.326 (p = 0.079), ICC(2,1) = 0.145 — **poor** reliability per Koo & Li (2016).
-- **Interpretation:** Human subjective judgment of AI task exposure has weak intra-rater reliability — the same annotator gives substantially different scores after 7 days. This supports using a deterministic rule-based lexical baseline (reproducible by construction: same input → same output) rather than pure human annotation for the exposure scoring.
-- **Implication for future work:** Better anchored rubric (explicit examples per score level), inter-rater reliability with 2+ annotators, or combining rule-based + LLM-assisted annotation.
+- **Method:** solo-researcher intra-rater reliability via repeated measurement (alternative to Cohen's Kappa for single annotator).
+- **Sample:** 30 O*NET Data Scientist tasks (random seed=42).
+- **Procedure:** `rater_round1` marked on day 0; `rater_round2` marked after 7-day interval without seeing round1 or `exposure_base`.
+- **Metrics:** Spearman rank correlation and ICC(2,1).
+- **Results:** Spearman ρ = **0.326** (p = 0.079), ICC(2,1) = **0.145** — **poor** reliability per Koo & Li (2016).
+- **Interpretation:** Human subjective judgment of AI task exposure shows weak intra-rater reliability — the same annotator gives substantially different scores after 7 days. This result supports using a **deterministic rule-based lexical baseline** (reproducible by construction: same input → same output) rather than subjective human annotation for the exposure scoring.
+- **Implication for future work:** (1) anchored rubric with explicit examples per score level; (2) inter-rater reliability with 2+ annotators; (3) combining rule-based + LLM-assisted annotation.
 
 ## 13. Engineering Occupations AI Exposure Benchmark (v2.5)
 
@@ -117,3 +117,40 @@
 - Same rule-based scoring as ai_exposure.py: 4 dimensions (digital/routine/cognitive/human) + 3-scenario sensitivity analysis.
 - Stored in SQLite table onet_task_engineering; shown in Streamlit AI Task Exposure tab with a dashed red reference line at Data Scientists 0.436.
 - Student guide: docs/adding_new_occupation.md.
+
+## 14. Compare States & Compare Professions (v2.6–v2.8)
+
+- **Compare States (v2.6):** two side-by-side states — Real Median, Real Mean, Employment, YoY change (first → last year), CSV export. Data: `v_real_salary_by_state` VIEW.
+- **Compare Professions (v2.8):** three side-by-side professions — employment-weighted national proxy, Real Median trajectory 2021–2025, AI Task Exposure mean base, CSV export.
+- **Scope:** 62 occupations — 11 tech/quant + 22 engineering + 29 popular (healthcare, education, business, legal, trades, sales, admin, food).
+- **Category filter:** 10 categories by SOC major group prefix (`15-` Tech & Quant, `17-` Engineering, `29-` Healthcare, `25-` Education, `13-`/`11-` Business & Finance, `23-` Legal, `33-` Protective Service, `47-` Construction & Trades, `41-` Sales, `43-` Office & Admin, `35-` Food Service).
+- **Salary data:** `v_salary_by_occupation` VIEW — no crosswalk (2021–2025 exact period, SOC 2018 stable for all 62 professions).
+- **AI exposure:** union of `onet_task_peers` (11) + `onet_task_engineering` (22) + `onet_task_popular` (29) via `UNION ALL`.
+
+
+## 15. PDF Report (v2.7)
+
+- **Generator:** ReportLab Platypus (`reporting/pdf_report.py`) — 7-page PDF: cover, executive summary (KPI table + key insights), market overview, forecast + AI exposure + education charts, methodology (8 sections), sources.
+- **Charts:** Matplotlib (`reporting/charts.py`, `Agg` backend, 180 DPI):
+  - Trend — Real vs Nominal + Peak real wage annotation
+  - State comparison — horizontal barh Top-15
+  - Forecast — ETS 2026 with 95% PI band
+  - AI Exposure — two-panel: Peer (11) + Engineering (22), dashed red reference at DS 0.436
+  - Education — scatter + linear regression line (r = 0.661)
+- **Font:** DejaVuSans via `matplotlib` bundle — full Unicode (`≠`, `→`, `×`, `≈`). Default Helvetica would drop those glyphs.
+- **Streamlit integration:** sidebar `📄 Download PDF Report` — selectbox (state) → `Generate PDF Report` button → `@st.cache_data` on bytes → `st.download_button`.
+- **Why Matplotlib for PDF (not Altair):** Altair → PNG requires `vl-convert` (unstable on Windows); Matplotlib is already in stack, `Agg` backend has no GUI dependencies.
+- **CLI entry:** `python reporting/pdf_report.py --output report.pdf --state "Washington"`.
+
+
+
+
+## 16. Limitations & Research Validation
+
+Full consolidated limitations: `docs/limitations.md`. Summary:
+
+- **AI Task Exposure (experimental proxy):** rule-based lexical baseline; Test-Retest Reliability ρ=0.326, ICC(2,1)=0.145 — poor per Koo & Li. Supports deterministic rule-based baseline over subjective human annotation.
+- **Forecasting (5-year series):** Damped Holt ETS chosen over ARIMA (would overfit 5 points); walk-forward validation folds 2024–2025; WAPE 1.40% vs Naive 3.23%; 95% PI = $118.4k–$129.4k (walk-forward RMSE-based with t_crit=3.18, df≈3; in-sample residual PI rejected as artificially narrow).
+- **Correlation vs causation:** Education r=0.661 is associational, not causal.
+- **Data limitations:** suppressed values (never imputed); SOC crosswalk (15-2098 → 15-2051 for 2019–2020); 49 vs 51 states in 2025; national proxy is employment-weighted across state medians.
+- **What we would do next:** anchored rubric, inter-rater reliability (2+ annotators), LLM-assisted annotation, BLS Employment Projections (Sprint 5.1–5.4), Metro + USAspending (v3.0).

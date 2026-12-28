@@ -38,3 +38,4 @@ reporting/charts_cache/
 !data/staging/onet_tasks_popular_meta.json
 !data/analytics/onet_exposure_popular.csv
 !data/analytics/onet_exposure_popular_summary.json
+*.pdf
