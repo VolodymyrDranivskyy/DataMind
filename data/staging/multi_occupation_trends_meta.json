@@ -1,0 +1,35 @@
+{
+  "generated_at": "2026-12-28T10:30:14",
+  "years": [
+    2021,
+    2022,
+    2023,
+    2024,
+    2025
+  ],
+  "occupations": {
+    "15-2051": "Data Scientists",
+    "15-2041": "Statisticians",
+    "15-1252": "Software Developers",
+    "15-1211": "Computer Systems Analysts",
+    "15-2031": "Operations Research Analysts",
+    "17-2051": "Civil Engineers",
+    "17-2141": "Mechanical Engineers",
+    "17-2071": "Electrical Engineers",
+    "17-2061": "Computer Hardware Engineers",
+    "17-2011": "Aerospace Engineers"
+  },
+  "total_rows": 2437,
+  "rows_per_occupation": {
+    "15-1211": 254,
+    "15-1252": 255,
+    "15-2031": 244,
+    "15-2041": 237,
+    "15-2051": 252,
+    "17-2011": 205,
+    "17-2051": 255,
+    "17-2061": 226,
+    "17-2071": 254,
+    "17-2141": 255
+  }
+}

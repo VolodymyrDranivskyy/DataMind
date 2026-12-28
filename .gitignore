@@ -31,3 +31,6 @@ data/analytics/*
 !data/staging/onet_tasks_engineering_meta.json
 !data/analytics/onet_exposure_engineering.csv
 !data/analytics/onet_exposure_engineering_summary.json
+reporting/charts_cache/
+!data/staging/multi_occupation_trends.csv
+!data/staging/multi_occupation_trends_meta.json
