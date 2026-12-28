@@ -22,7 +22,7 @@ REQUIRED_TABLES = {
     "dim_occupation", "dim_geography", "dim_date", "dim_source",
     "occupation_crosswalk", "fact_salary", "fact_employment",
     "fact_cpi", "fact_education", "data_lineage",
-    "onet_task", "onet_task_peers", "onet_task_engineering",
+    "onet_task", "onet_task_peers", "onet_task_engineering", "onet_task_popular",
     "v_real_salary_by_state", "v_salary_by_occupation",
 }
 
@@ -105,7 +105,7 @@ def load_multi_occupation(db_sig: tuple) -> pd.DataFrame:
 
 @st.cache_data(ttl=3600)
 def load_multi_occupation_exposure(db_sig: tuple) -> pd.DataFrame:
-    """Load AI exposure for all 10 occupations (union of peers + engineering)."""
+    """Load AI exposure for all occupations (union of peers + engineering + popular)."""
     conn = get_conn()
     try:
         df = pd.read_sql_query(
@@ -121,6 +121,9 @@ def load_multi_occupation_exposure(db_sig: tuple) -> pd.DataFrame:
                 UNION ALL
                 SELECT occ_code, occ_title, exposure_base, exposure_low, exposure_high
                 FROM onet_task_engineering
+                UNION ALL
+                SELECT occ_code, occ_title, exposure_base, exposure_low, exposure_high
+                FROM onet_task_popular
             )
             GROUP BY occ_code, occ_title
             """,
@@ -759,28 +762,45 @@ with tab_compare_professions:
     if multi_occ.empty:
         st.info("No multi-occupation data loaded. Run `clean_data_multi.py` + `load_to_db.py`.")
     else:
-                # Category filter (Sprint 4.3b)
+                        # Category filter (Sprint 4.4 — 62 professions, 10 categories)
         def _occ_category(occ_code: str) -> str:
-            if occ_code.startswith("15-"):
-                return "Tech & Quant"
-            if occ_code.startswith("17-"):
-                return "Engineering"
-            return "Other"
+            prefix = occ_code.split("-")[0]
+            return {
+                "15": "Tech & Quant",
+                "17": "Engineering",
+                "29": "Healthcare",
+                "25": "Education",
+                "13": "Business & Finance",
+                "11": "Business & Finance",
+                "23": "Legal",
+                "33": "Protective Service",
+                "47": "Construction & Trades",
+                "41": "Sales",
+                "43": "Office & Admin",
+                "35": "Food Service",
+            }.get(prefix, "Other")
 
-        category_filter = st.radio(
+        all_occ_pairs = multi_occ[["occ_code", "occ_title"]].drop_duplicates().sort_values("occ_title").copy()
+        all_occ_pairs["category"] = all_occ_pairs["occ_code"].apply(_occ_category)
+        cat_counts = all_occ_pairs["category"].value_counts().to_dict()
+        total_count = len(all_occ_pairs)
+        category_options = [f"All ({total_count})"] + [
+            f"{cat} ({cat_counts.get(cat, 0)})"
+            for cat in sorted(cat_counts.keys())
+            if cat != "Other"
+        ]
+        category_filter_label = st.selectbox(
             "Filter by category",
-            ["All", "Tech & Quant", "Engineering"],
-            horizontal=True,
-            key="cmp_prof_category_filter",
+            category_options,
+            index=0,
+            key="cmp_prof_category_filter_v2",
         )
+        category_filter = category_filter_label.split(" (")[0]
 
-        all_occ_pairs = multi_occ[["occ_code", "occ_title"]].drop_duplicates().sort_values("occ_title")
         if category_filter != "All":
-            all_occ_pairs = all_occ_pairs[
-                all_occ_pairs["occ_code"].apply(_occ_category) == category_filter
-            ]
+            all_occ_pairs = all_occ_pairs[all_occ_pairs["category"] == category_filter]
 
-        occ_pairs = all_occ_pairs.values.tolist()
+        occ_pairs = all_occ_pairs[["occ_code", "occ_title"]].values.tolist()
         label_map = {f"{t} ({c})": c for c, t in occ_pairs}
         labels = list(label_map.keys())
 

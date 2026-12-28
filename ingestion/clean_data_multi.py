@@ -21,10 +21,9 @@ META_JSON = ROOT / "data" / "staging" / "multi_occupation_trends_meta.json"
 CPI_CSV = ROOT / "data" / "staging" / "cpi_annual.csv"
 BASE_YEAR_TARGET = 2025
 
-# Occupations for cross-comparison (33 total: 11 tech/quant + 22 engineering)
-# All have pre-computed AI exposure in onet_task_peers + onet_task_engineering.
+# Occupations for cross-comparison (62 total: 11 tech/quant + 22 engineering + 29 popular)
 OCCUPATIONS = {
-    # --- Tech & Quant (11, matches onet_task_peers) ---
+    # --- Tech & Quant (11, onet_task_peers) ---
     "15-2051": "Data Scientists",
     "15-2041": "Statisticians",
     "15-2031": "Operations Research Analysts",
@@ -36,7 +35,7 @@ OCCUPATIONS = {
     "15-1221": "Computer and Information Research Scientists",
     "15-1253": "Software QA Analysts and Testers",
     "15-1255": "Web and Digital Interface Designers",
-    # --- Engineering (22, matches onet_task_engineering) ---
+    # --- Engineering (22, onet_task_engineering) ---
     "17-2011": "Aerospace Engineers",
     "17-2021": "Agricultural Engineers",
     "17-2031": "Bioengineers and Biomedical Engineers",
@@ -59,6 +58,44 @@ OCCUPATIONS = {
     "17-3023": "Electrical and Electronic Engineering Technologists and Technicians",
     "17-3027": "Mechanical Engineering Technologists and Technicians",
     "17-3029": "Engineering Technologists and Technicians, Except Drafters, All Other",
+    # --- Healthcare (5, onet_task_popular) ---
+    "29-1141": "Registered Nurses",
+    "29-1051": "Pharmacists",
+    "29-1123": "Physical Therapists",
+    "29-1292": "Dental Hygienists",
+    "29-1071": "Physician Assistants",
+    # --- Education (4, onet_task_popular) ---
+    "25-2021": "Elementary School Teachers, Except Special Education",
+    "25-2031": "Secondary School Teachers, Except Special and Career/Technical Education",
+    "25-2011": "Preschool Teachers, Except Special Education",
+    "25-9041": "Teaching Assistants, Except Postsecondary",
+    # --- Business & Finance (6, onet_task_popular) ---
+    "13-2011": "Accountants and Auditors",
+    "13-2051": "Financial and Investment Analysts",
+    "13-1111": "Management Analysts",
+    "13-1161": "Market Research Analysts and Marketing Specialists",
+    "13-2052": "Personal Financial Advisors",
+    "11-2021": "Marketing Managers",
+    # --- Legal (2, onet_task_popular) ---
+    "23-1011": "Lawyers",
+    "23-2011": "Paralegals and Legal Assistants",
+    # --- Protective Service (2, onet_task_popular) ---
+    "33-3051": "Police and Sheriff's Patrol Officers",
+    "33-2011": "Firefighters",
+    # --- Construction & Trades (4, onet_task_popular) ---
+    "47-2111": "Electricians",
+    "47-2152": "Plumbers, Pipefitters, and Steamfitters",
+    "47-2031": "Carpenters",
+    "47-2061": "Construction Laborers",
+    # --- Sales (2, onet_task_popular) ---
+    "41-2031": "Retail Salespersons",
+    "41-4012": "Sales Representatives, Wholesale and Manufacturing",
+    # --- Admin Support (3, onet_task_popular) ---
+    "43-4051": "Customer Service Representatives",
+    "43-3031": "Bookkeeping, Accounting, and Auditing Clerks",
+    "43-9061": "Office Clerks, General",
+    # --- Food Service (1, onet_task_popular) ---
+    "35-2014": "Cooks, Restaurant",
 }
 
 # We use 2021-2025 (5 years, all in SOC 2018 exact period — no crosswalk needed)
