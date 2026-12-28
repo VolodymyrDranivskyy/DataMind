@@ -216,6 +216,98 @@ def main() -> None:
             """,
             (yr, float(crow["cpi_value"])),
         )
+    # --- Multi-occupation salary/employment (Sprint 4.1, v2.8) ---
+    MULTI_OCC_CSV = ROOT / "data" / "staging" / "multi_occupation_trends.csv"
+    multi_occ_loaded = 0
+    if MULTI_OCC_CSV.exists():
+        multi_df = pd.read_csv(
+            MULTI_OCC_CSV,
+            dtype={"area": str, "prim_state": str, "occ_code": str},
+        )
+        for occ_code_m, occ_title_m in multi_df[["occ_code", "occ_title"]].drop_duplicates().values:
+            conn.execute(
+                """
+                INSERT INTO dim_occupation (occ_code, occ_title, soc_version)
+                VALUES (?, ?, '2018')
+                ON CONFLICT (occ_code) DO UPDATE SET
+                    occ_title = excluded.occ_title
+                """,
+                (str(occ_code_m), str(occ_title_m)),
+            )
+
+        for _, row in multi_df.iterrows():
+            occ_code_m = str(row["occ_code"]).strip()
+            occ_id_m = conn.execute(
+                "SELECT occupation_id FROM dim_occupation WHERE occ_code = ?",
+                (occ_code_m,),
+            ).fetchone()[0]
+
+            year = int(row["year"])
+            area_code = str(row["area"])
+            state_code = str(row["prim_state"])
+            area_title = str(row["area_title"])
+
+            geo_id = upsert_geography(conn, area_code, state_code, area_title, 2)
+
+            # Source: one per year (same as main)
+            file_meta = raw_files_meta.get(str(year), {})
+            dataset_code = file_meta.get("file", f"state_M{year}_dl.xlsx")
+            sha = file_meta.get("sha256")
+            source_id = upsert_source(conn, "BLS OEWS", dataset_code, year, sha)
+
+            # Employment
+            tot_emp_raw = row.get("tot_emp")
+            tot_emp_status = str(row.get("tot_emp_status") or "ok")
+            tot_emp_val = None if pd.isna(tot_emp_raw) else int(float(tot_emp_raw))
+
+            conn.execute(
+                """
+                INSERT INTO fact_employment
+                    (occupation_id, geography_id, date_id, source_id, employment, value_status, raw_value)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (occupation_id, geography_id, date_id, source_id) DO UPDATE SET
+                    employment = excluded.employment,
+                    value_status = excluded.value_status,
+                    loaded_at = CURRENT_TIMESTAMP
+                """,
+                (
+                    occ_id_m, geo_id, year, source_id,
+                    tot_emp_val, tot_emp_status,
+                    "**" if tot_emp_status == "suppressed" else None,
+                ),
+            )
+
+            # Salaries (long format)
+            for measure in SALARY_MEASURES:
+                val = row.get(measure)
+                if measure == "a_median":
+                    status = str(row.get("median_status") or "ok")
+                elif measure == "a_mean":
+                    status = str(row.get("mean_status") or "ok")
+                else:
+                    status = "ok" if pd.notna(val) else "suppressed"
+
+                estimate = None if pd.isna(val) else float(val)
+                raw_marker = "**" if status == "suppressed" else ("#" if status == "top_coded" else None)
+
+                conn.execute(
+                    """
+                    INSERT INTO fact_salary
+                        (occupation_id, geography_id, date_id, source_id, measure, estimate, value_status, raw_value)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT (occupation_id, geography_id, date_id, source_id, measure) DO UPDATE SET
+                        estimate = excluded.estimate,
+                        value_status = excluded.value_status,
+                        raw_value = excluded.raw_value,
+                        loaded_at = CURRENT_TIMESTAMP
+                    """,
+                    (
+                        occ_id_m, geo_id, year, source_id,
+                        measure, estimate, status, raw_marker,
+                    ),
+                )
+            multi_occ_loaded += 1
+
 
     # --- O*NET AI Task Exposure (Data Scientists only, v2.0) ---
     onet_loaded = 0
@@ -400,7 +492,7 @@ def main() -> None:
         """,
         (
             cpi_source_id,
-            sal_rows_inserted + emp_rows_inserted + onet_loaded + onet_peers_loaded + edu_loaded + onet_eng_loaded,
+            sal_rows_inserted + emp_rows_inserted + onet_loaded + onet_peers_loaded + edu_loaded + onet_eng_loaded + multi_occ_loaded,
             "Staging CSV -> Star Schema (with crosswalk, O*NET exposure, peer benchmark and Census education)",
         ),
     )

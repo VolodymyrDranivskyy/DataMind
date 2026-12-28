@@ -170,3 +170,28 @@ CREATE TABLE IF NOT EXISTS onet_task_engineering (
     exposure_high        REAL,
     exposure_category    TEXT
 );
+-- 14. Multi-occupation salary view (Sprint 4 — Compare Professions, v2.8)
+-- Used for cross-occupation comparison (salary + employment by state × year).
+-- Excludes the 15-2051 crosswalk (only needed for Data Scientists).
+CREATE VIEW IF NOT EXISTS v_salary_by_occupation AS
+SELECT
+    fs.date_id AS year,
+    do.occ_code,
+    do.occ_title,
+    dg.state_code,
+    dg.area_title,
+    fs.measure,
+    fs.estimate AS nominal_estimate,
+    ROUND(fs.estimate * (cpi_base.cpi_value / cpi_cur.cpi_value), 2) AS real_estimate_2025,
+    fs.value_status
+FROM fact_salary fs
+JOIN dim_occupation do ON fs.occupation_id = do.occupation_id
+JOIN dim_geography dg ON fs.geography_id = dg.geography_id
+JOIN fact_cpi cpi_cur
+  ON fs.date_id = cpi_cur.date_id
+ AND cpi_cur.series_id = 'CUUR0000SA0'
+CROSS JOIN (
+    SELECT cpi_value FROM fact_cpi
+    WHERE date_id = 2025 AND series_id = 'CUUR0000SA0'
+) cpi_base
+WHERE fs.measure IN ('a_median', 'a_mean', 'a_pct10', 'a_pct25', 'a_pct75', 'a_pct90');
