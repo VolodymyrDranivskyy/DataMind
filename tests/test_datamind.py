@@ -294,3 +294,131 @@ def test_db_onet_engineering_table():
     ).fetchone()[0]
     assert n_occs >= 20
     conn.close()
+
+    
+
+# ---------- Sprint 4.x (v2.8) tests ----------
+
+MULTI_OCC_CSV = ROOT / "data" / "staging" / "multi_occupation_trends.csv"
+ONET_POPULAR_CSV = ROOT / "data" / "analytics" / "onet_exposure_popular.csv"
+
+
+@pytest.mark.skipif(not MULTI_OCC_CSV.exists(), reason="multi-occupation CSV not built")
+def test_multi_occupation_staging_invariants():
+    df = pd.read_csv(MULTI_OCC_CSV, dtype={"occ_code": str, "area": str})
+    assert len(df) >= 10000, f"Expected >10K rows for 62 professions, got {len(df)}"
+    assert df["occ_code"].nunique() >= 60, (
+        f"Expected 60+ occupations, got {df['occ_code'].nunique()}"
+    )
+    assert df["year"].min() >= 2021 and df["year"].max() <= 2025
+    codes = set(df["occ_code"].unique())
+    assert "15-2051" in codes  # Data Scientists
+    assert "29-1141" in codes  # Registered Nurses
+    assert "47-2061" in codes  # Construction Laborers
+
+
+@pytest.mark.skipif(not DB_PATH.exists(), reason="SQLite DB not built")
+def test_db_v_salary_by_occupation():
+    conn = sqlite3.connect(DB_PATH)
+    tables = {
+        r[0] for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type IN ('table','view')"
+        )
+    }
+    if "v_salary_by_occupation" not in tables:
+        conn.close()
+        pytest.skip("v_salary_by_occupation VIEW not present")
+
+    n_occs = conn.execute(
+        "SELECT COUNT(DISTINCT occ_code) FROM v_salary_by_occupation WHERE year = 2025"
+    ).fetchone()[0]
+    assert n_occs >= 55, f"Expected 55+ occupations in 2025, got {n_occs}"
+
+    bad = conn.execute(
+        "SELECT COUNT(*) FROM v_salary_by_occupation WHERE real_estimate_2025 < 0"
+    ).fetchone()[0]
+    assert bad == 0
+    conn.close()
+
+
+@pytest.mark.skipif(not ONET_POPULAR_CSV.exists(), reason="O*NET popular CSV not built")
+def test_onet_popular_exposure_invariants():
+    df = pd.read_csv(ONET_POPULAR_CSV)
+    assert len(df) >= 800, f"Expected 800+ popular tasks, got {len(df)}"
+    assert df["occ_code"].nunique() >= 25, (
+        f"Expected 25+ popular occupations, got {df['occ_code'].nunique()}"
+    )
+    for col in ["exposure_low", "exposure_base", "exposure_high"]:
+        assert df[col].between(0.0, 1.0).all()
+    assert (df["exposure_low"] <= df["exposure_base"] + 1e-9).all()
+    assert (df["exposure_base"] <= df["exposure_high"] + 1e-9).all()
+    assert df["task_uid"].is_unique
+
+
+@pytest.mark.skipif(not DB_PATH.exists(), reason="SQLite DB not built")
+def test_db_onet_popular_table():
+    conn = sqlite3.connect(DB_PATH)
+    tables = {
+        r[0] for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        )
+    }
+    if "onet_task_popular" not in tables:
+        conn.close()
+        pytest.skip("onet_task_popular table not loaded")
+
+    cnt = conn.execute("SELECT COUNT(*) FROM onet_task_popular").fetchone()[0]
+    assert cnt >= 800
+    n_occs = conn.execute(
+        "SELECT COUNT(DISTINCT occ_code) FROM onet_task_popular"
+    ).fetchone()[0]
+    assert n_occs >= 25
+    conn.close()
+
+
+def test_pdf_report_module_importable():
+    """Smoke test: reporting.pdf_report and reporting.charts are importable."""
+    import sys as _sys
+    if str(ROOT) not in _sys.path:
+        _sys.path.insert(0, str(ROOT))
+    from reporting.pdf_report import build_pdf  # noqa: F401
+    from reporting.charts import generate_all_charts  # noqa: F401
+    assert callable(build_pdf)
+    assert callable(generate_all_charts)
+
+
+@pytest.mark.skipif(not DB_PATH.exists(), reason="SQLite DB not built")
+def test_compare_professions_data_ready():
+    """Verify 55+ occupations have both salary and AI exposure for Compare Professions."""
+    conn = sqlite3.connect(DB_PATH)
+    tables = {
+        r[0] for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type IN ('table','view')"
+        )
+    }
+    required = {
+        "v_salary_by_occupation",
+        "onet_task_peers",
+        "onet_task_engineering",
+        "onet_task_popular",
+    }
+    if not required.issubset(tables):
+        conn.close()
+        pytest.skip(f"Missing: {required - tables}")
+
+    salary_occs = conn.execute(
+        "SELECT COUNT(DISTINCT occ_code) FROM v_salary_by_occupation WHERE year = 2025"
+    ).fetchone()[0]
+    exposure_occs = conn.execute(
+        """
+        SELECT COUNT(DISTINCT occ_code) FROM (
+            SELECT occ_code FROM onet_task_peers
+            UNION SELECT occ_code FROM onet_task_engineering
+            UNION SELECT occ_code FROM onet_task_popular
+        )
+        """
+    ).fetchone()[0]
+    conn.close()
+
+    assert salary_occs >= 55, f"Only {salary_occs} occupations with salary data"
+    assert exposure_occs >= 55, f"Only {exposure_occs} occupations with AI exposure"
