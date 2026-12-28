@@ -10,7 +10,7 @@ Most salary comparisons stop at nominal figures. DataMind adjusts wages for infl
 
 ### Key Insights (2025, real 2025 USD)
 
-- **Real wage plateau (2021–2025):** nominal employment-weighted proxy rose from ~$104k (2021) to $120,395 (2025), but after CPI adjustment real wages stayed roughly flat (~$119k–$124k). **Peak real wage: $123,610 (2021).** Growth mostly matched inflation.
+- **Real wage plateau (2021–2025):** nominal employment-weighted proxy rose from ~$104k (2021) to $120,395 (2025), but after CPI adjustment real wages stayed roughly flat (≈$119k–$124k). **Peak real wage: $123,610 (2021).** Growth mostly matched inflation.
 - **Top states (2025 real median):** Washington **$163,350** (+35.7% vs national proxy), California $141,590 (+17.6%), Maryland $136,370 (+13.3%), New Jersey $135,280 (+12.4%), Massachusetts $131,750 (+9.4%).
 - **National proxy 2025:** **$120,395** (employment-weighted across published state medians; proxy, not official BLS US total).
 - **ETS 2026 forecast (nominal proxy):** **$123,900** (95% PI **$118.4k–$129.4k**; walk-forward RMSE-based with t-multiplier, t_crit=3.18, df≈3), walk-forward WAPE **1.40%** vs Naive **3.23%**.
