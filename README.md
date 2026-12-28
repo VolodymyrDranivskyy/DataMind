@@ -1,25 +1,27 @@
-﻿# DataMind вЂ” US Data Scientists Labor Market, Real Wage & AI Exposure Analytics
+﻿# DataMind — US Labor Market Research & Analytics Platform
 
-рџ”— **Live Demo:** https://datamind-analytics.streamlit.app
+🔗 **Live Demo:** https://datamind-analytics.streamlit.app · 💻 **GitHub:** https://github.com/VolodymyrDranivskyy/DataMind
 
-An end-to-end, reproducible analytics platform that combines open US labor data (BLS OEWS, BLS CPI-U) and O*NET task data into a normalized Star Schema (SQLite), runs advanced SQL analytics, walk-forward forecasts and an experimental AI Task Exposure analysis, and exposes an interactive 6-tab Streamlit dashboard deployed on Streamlit Community Cloud.
+An end-to-end, cloud-deployed analytics platform that combines open US labor data (BLS OEWS, BLS CPI-U, O*NET, Census ACS) into a normalized SQLite Star Schema, runs advanced SQL analytics, walk-forward forecasts, AI Task Exposure analysis, and exposes an interactive 9-tab Streamlit dashboard + PDF report generator.
 
 ## Business Value / USP
-Most salary comparisons stop at nominal figures. **DataMind adjusts wages for inflation (base 2025 USD), documents BLS classification breaks (SOC crosswalk), explicitly tracks suppressed values, separates nominal forecasting from real wage history, and evaluates which Data Scientist tasks are potentially exposed to AI using a transparent rule-based baseline with sensitivity analysis.**
 
-Key insights (2025, real 2025 USD):
-- **Real wage plateau (2021вЂ“2025):** nominal employment-weighted proxy rose from ~$104k (2021) to $120,395 (2025), but after CPI adjustment real wages stayed roughly flat (~$119kвЂ“$124k) вЂ” nominal growth mostly matched inflation.
+Most salary comparisons stop at nominal figures. DataMind adjusts wages for inflation (base 2025 USD), documents BLS classification breaks (SOC crosswalk), explicitly tracks suppressed values, separates nominal forecasting from real wage history, and evaluates which Data Scientist tasks are potentially exposed to AI using a transparent rule-based baseline with sensitivity analysis.
+
+### Key Insights (2025, real 2025 USD)
+
+- **Real wage plateau (2021–2025):** nominal employment-weighted proxy rose from ~$104k (2021) to $120,395 (2025), but after CPI adjustment real wages stayed roughly flat (~$119k–$124k). **Peak real wage: $123,610 (2021).** Growth mostly matched inflation.
 - **Top states (2025 real median):** Washington **$163,350** (+35.7% vs national proxy), California $141,590 (+17.6%), Maryland $136,370 (+13.3%), New Jersey $135,280 (+12.4%), Massachusetts $131,750 (+9.4%).
 - **National proxy 2025:** **$120,395** (employment-weighted across published state medians; proxy, not official BLS US total).
 - **ETS 2026 forecast (nominal proxy):** **$123,900** (95% PI **$118.4k–$129.4k**; walk-forward RMSE-based with t-multiplier, t_crit=3.18, df≈3), walk-forward WAPE **1.40%** vs Naive **3.23%**.
-- **Peer AI Exposure Benchmark (v2.1):** using the same rule-based scoring across 11 tech/quant occupations, Data Scientists rank **2/11** by mean base exposure (**0.436**), behind only Statisticians (0.510) and ahead of Operations Research Analysts (0.425), Information Security Analysts (0.423) and Software Developers (0.363). Lowest exposure: Actuaries (0.208) and Web/Digital Interface Designers (0.216).
-- **AI Task Exposure (O*NET, 54 tasks for 15-2051):** mean base exposure **0.44**; 15 high-exposure tasks (base в‰Ґ 0.60), 15 medium, 24 low. Top exposed tasks: data analysis/manipulation, model comparison/validation, data cleaning; least exposed: customer/stakeholder communication, cross-functional coordination. *Experimental proxy, not a prediction of job disappearance.*
-- **Test-Retest Reliability (v2.7):** human intra-rater reliability of AI exposure judgment on 30 O*NET tasks: Spearman ρ = 0.326 (p = 0.079), ICC(2,1) = 0.145 — poor reliability. This supports our design choice of a deterministic rule-based lexical baseline (reproducible by construction) over subjective human annotation.
-- **Education Context (v2.2):** Pearson correlation between state-level Bachelor's+ share (Census ACS 2023) and Data Scientists' 2025 real median wage is **0.661** (Master's+ share: **0.574**); n=49 states. Highest Bachelor's+ shares: DC (0.636), MA (0.466), CO (0.447) — see the Education Context tab in the live demo.
-- **Engineering Occupations Benchmark (v2.5):** using the same rule-based scoring across 22 engineering occupations (884 O*NET tasks), all 22 fall below Data Scientists (0.436). Top: Aerospace Engineers 0.429, Computer Hardware Engineers 0.350; Civil Engineers 0.291 (rank 6/22); lowest: Agricultural Engineers 0.129. Central for infrastructure use cases (Civil).
-- **Test-Retest Reliability (v2.7):** human intra-rater reliability on 30 O*NET Data Scientist tasks: Spearman ρ = **0.326** (p = 0.079), ICC(2,1) = **0.145** — poor reliability. This supports our design choice of a deterministic rule-based lexical baseline (reproducible by construction) over subjective human annotation.
+- **AI Task Exposure (O\*NET, 54 Data Scientist tasks):** mean base **0.44**; 15 high-exposure (base ≥ 0.60), 15 medium, 24 low.
+- **Peer AI Exposure Benchmark (v2.1):** Data Scientists rank **2/11** among tech/quant professions (mean base **0.436**); Statisticians #1 (0.510), Actuaries #11 (0.208).
+- **Engineering Occupations Benchmark (v2.5):** all 22 engineering professions fall below Data Scientists. Top: Aerospace Engineers 0.429, Computer Hardware Engineers 0.350; **Civil Engineers 0.291 (rank 6/22)**; lowest: Agricultural Engineers 0.129.
+- **Education Context (v2.2):** Pearson r = **0.661** (Bachelor's+ share vs real median wage), r = **0.574** (Master's+), n = 49 states. Associational, not causal.
+- **Test-Retest Reliability (v2.7):** human intra-rater reliability on 30 O\*NET tasks: Spearman ρ = **0.326** (p = 0.079), ICC(2,1) = **0.145** — poor reliability. Supports our deterministic rule-based baseline over subjective annotation.
+- **Compare Professions (v2.8):** 62 occupations across 10 categories (11 tech/quant + 22 engineering + 29 popular — healthcare, education, business, legal, trades, sales, admin, food service).
 
-## 📸 Screenshots
+## Screenshots
 
 ### Trend & Overview — Real vs Nominal wage (2021–2025)
 ![Trend and Overview](docs/figures/01_trend.png)
@@ -39,45 +41,94 @@ Key insights (2025, real 2025 USD):
 ### Education Context — Bachelor's+ share vs Real Median wage (r = 0.661)
 ![Education Context](docs/figures/06_education.png)
 
----
+## Features (9 tabs)
+
+| Tab | What |
+|---|---|
+| **Trend & Overview** | Real vs Nominal wage 2021–2025 with Peak real wage annotation |
+| **State Comparison** | Horizontal barh Top-20 states by real median (2025) |
+| **Compare States** | 2 states side-by-side: median, mean, employment, YoY, CSV |
+| **Compare Professions** | 3 professions from 62 (10 categories): national proxy, trajectory, AI exposure, CSV |
+| **SQL Analytics** | Employment vs Wage scatter (log X) + histogram + mean–median gaps |
+| **Forecast & ML** | ETS 2026 $123,900 (95% PI $118.4k–$129.4k, WAPE 1.40% vs Naive 3.23%) |
+| **AI Task Exposure** | 54 DS tasks + Peer (11) + Engineering (22) + Popular (29) benchmarks |
+| **Education Context** | Census ACS 2023 vs wages (Pearson r = 0.661), scatter + regression |
+| **Data Quality** | Suppressed cells, SHA256 lineage, sources |
+
+**Sidebar:** `📄 Download PDF Report` — 7-page PDF with 5 Matplotlib charts (ReportLab + DejaVuSans).
+
+**Compare Professions scope:** 11 tech/quant + 22 engineering + 29 popular = **62 occupations** across 50 states × 5 years.
+
+## Pipeline
+
+1. `ingestion/fetch_cpi.py` — CPI-U via BLS API v2
+2. `ingestion/clean_data.py` — OEWS 15-2051 + SOC crosswalk (15-2098 → 15-2051)
+3. `ingestion/clean_data_multi.py` — 62 occupations
+4. `ingestion/parse_onet.py` — 54 DS tasks (CLI: `--occ-code --title --stem`)
+5. `ingestion/parse_onet_peers.py` — 11 tech/quant
+6. `ingestion/parse_onet_engineering.py` — 22 engineering
+7. `ingestion/parse_onet_popular.py` — 29 popular
+8. `machine_learning/ai_exposure.py` — rule-based scoring (4 dimensions + 3-scenario sensitivity)
+9. `machine_learning/ai_exposure_peers.py`, `ai_exposure_engineering.py`, `ai_exposure_popular.py`
+10. `ingestion/fetch_census_education.py` — Census ACS B15003
+11. `machine_learning/reliability.py` — Test-Retest Reliability
+12. `ingestion/load_to_db.py` — idempotent UPSERT into SQLite Star Schema (15 tables/views)
+13. `database/run_queries.py` — 7 analytical SQL Window Function queries
+14. `machine_learning/preprocessing.py` → `forecast_ets.py` + `panel_ridge.py`
+15. `reporting/charts.py` + `pdf_report.py` — 7-page PDF with 5 charts
+16. `application/app.py` — 9-tab Streamlit dashboard
 
 ## Architecture
+
 See [docs/architecture_diagram.md](docs/architecture_diagram.md) for the Mermaid data flow diagram.
 
-Pipeline:
-1. `ingestion/fetch_cpi.py` вЂ” downloads CPI-U (`CUUR0000SA0`) via BLS API v2.
-2. `ingestion/clean_data.py` вЂ” parses 2019вЂ“2025 OEWS State XLSX, handles header/case differences, maps 2019вЂ“2020 `15-2098` в†’ canonical `15-2051` (`broader_proxy`), computes real wages (2025 base), records SHA256.
-3. `ingestion/parse_onet.py` вЂ” parses O*NET Task Statements for Data Scientists (`15-2051`, 54 tasks: 51 Core, 3 Supplemental).
-4. `machine_learning/ai_exposure.py` вЂ” rule-based lexical baseline (digital, routine, cognitive, human dimensions) + Sensitivity Analysis (`exposure_low/base/high`).
-4b. `ingestion/parse_onet_peers.py` + `machine_learning/ai_exposure_peers.py` — peer-profession AI exposure benchmark across 11 tech/quant occupations (Data Scientists rank 2/11, mean base 0.436).
-5. `machine_learning/reliability.py` вЂ” generates 30-task manual review sample and computes Test-Retest Reliability (Spearman ПЃ, approx ICC).
-5b. `ingestion/fetch_census_education.py` — Census ACS 5-year 2023 table B15003 (51 jurisdictions, Bachelor's+/Master's+ share); stored in `fact_education`.
-6. `ingestion/load_to_db.py` вЂ” idempotent UPSERT into SQLite Star Schema (`dim_*`, `fact_salary` long format, `fact_employment`, `fact_cpi`, `occupation_crosswalk` SCD Type 2, `onet_task`, `data_lineage`) and creates `v_real_salary_by_state`.
-7. `database/run_queries.py` вЂ” executes analytical SQL in `database/queries/` (Window Functions: rank dynamics, rolling averages, mean-median gap, DQ report, national proxy, crosswalk trend).
-8. `machine_learning/preprocessing.py` в†’ `forecast_ets.py` + `panel_ridge.py` вЂ” builds national proxy and state panel with lags; chronological walk-forward validation.
-9. `application/app.py` вЂ” Streamlit dashboard with 6 tabs: Trend & Overview, State Comparison, SQL Analytics, Forecast & ML, AI Task Exposure, Data Quality. Includes automatic cloud bootstrap (`ensure_db`) and cache invalidation via DB signature.
-
 ## Methodology
-See [docs/methodology.md](docs/methodology.md).
+
+See [docs/methodology.md](docs/methodology.md) — 16 sections covering real vs nominal wages, SCD Type 2 crosswalk, walk-forward validation, AI Task Exposure, Compare States/Professions, PDF Report, Limitations.
+
+## Limitations & Research Validation
+
+See [docs/limitations.md](docs/limitations.md) for full details. Key caveats:
+
+- **AI Task Exposure** — experimental rule-based proxy, NOT a prediction of job disappearance. Test-Retest Reliability: ρ=0.326, ICC=0.145 (poor per Koo & Li) — reported honestly; supports deterministic rule-based baseline over subjective annotation.
+- **Forecasting** — 5-year exact series (2021–2025); Damped Holt ETS chosen over ARIMA; walk-forward RMSE-based 95% PI ($118.4k–$129.4k), not in-sample residual PI.
+- **Correlation ≠ causation** — Education r=0.661 is associational.
+- **Suppressed values** — stored as NULL with `value_status='suppressed'`; never imputed to 0 or mean (~1.48% of cells).
 
 ## Tech Stack
-Python 3.12+ (local 3.14 / Streamlit Cloud 3.12), pandas, requests, python-dotenv, openpyxl, SQLite, statsmodels, scikit-learn, scipy, Streamlit, pytest.
+
+Python 3.14 (local) / 3.12 (Streamlit Cloud), pandas, SQLite, statsmodels, scikit-learn, scipy, Streamlit, Altair, Matplotlib, ReportLab, pytest, GitHub Actions CI, Docker.
 
 ## Quick Start (local Windows)
+
+```powershell
 python -m venv venv
 .\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-copy .env.example .env   # add your BLS_API_KEY
-# Download OEWS State XLSX files 2019-2025 into data/raw/ as state_MYYYY_dl.xlsx
-# Download O*NET Task Statements.xlsx into data/raw/onet/
+copy .env.example .env
+```
+
+Edit `.env` — add your `BLS_API_KEY` (free at https://data.bls.gov/registrationEngine/).
+
+Download raw files into `data/raw/`:
+- BLS OEWS State XLSX 2019–2025 → `state_MYYYY_dl.xlsx`
+- O\*NET Task Statements.xlsx → `data/raw/onet/`
+
+Then run:
+
+```powershell
 python ingestion\fetch_cpi.py
 python ingestion\clean_data.py
 python ingestion\parse_onet.py
 python machine_learning\ai_exposure.py
 python ingestion\parse_onet_peers.py
 python machine_learning\ai_exposure_peers.py
-python machine_learning\reliability.py
+python ingestion\parse_onet_engineering.py
+python machine_learning\ai_exposure_engineering.py
+python ingestion\parse_onet_popular.py
+python machine_learning\ai_exposure_popular.py
 python ingestion\fetch_census_education.py
+python ingestion\clean_data_multi.py
 python ingestion\load_to_db.py
 python database\run_queries.py
 python machine_learning\preprocessing.py
@@ -85,3 +136,35 @@ python machine_learning\forecast_ets.py
 python machine_learning\panel_ridge.py
 python -m pytest -v
 streamlit run application\app.py
+```
+
+## Docker
+
+```powershell
+docker compose up --build
+```
+
+Dashboard: http://localhost:8501
+
+## Project Structure
+
+```
+DataMind/
+├── ingestion/          # fetch_cpi, clean_data, clean_data_multi, parse_onet*, fetch_census, load_to_db
+├── database/           # schema.sql, queries/*.sql, run_queries.py
+├── machine_learning/   # preprocessing, ETS, Ridge, ai_exposure*, reliability
+├── reporting/          # charts.py (Matplotlib), pdf_report.py (ReportLab + DejaVuSans)
+├── application/        # Streamlit app (9 tabs + sidebar)
+├── tests/              # 20 pytest (unit + integration)
+├── docs/               # architecture (Mermaid), methodology (16 sections), limitations, adding_new_occupation
+├── data/raw, staging, analytics (gitignored; demo CSV committed)
+├── reporting/charts_cache/  # gitignored, regenerated on PDF
+├── requirements.txt, Dockerfile, docker-compose.yml
+├── streamlit_app.py    # root entrypoint for Streamlit Cloud
+└── README.md
+```
+
+## Tests & CI
+
+- **20 pytest tests**: unit (numeric/status, real wage formula, ETS invariants) + integration (crosswalk, DB constraints, grain uniqueness, temporal join, O\*NET exposure invariants, PDF import)
+- **GitHub Actions workflow** runs pytest on every push
